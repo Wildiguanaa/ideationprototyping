@@ -18,6 +18,7 @@
         button:focus-visible, select:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; box-shadow: 0 0 0 5px #fff; } /* an outline for keyboard */
     
         #camera-feed { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; } /* the camera fills the screen behind everything else https://www.w3schools.com/css/css_position.asp */      
+        
         #top-bar { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); width: 92%; max-width: 460px; z-index: 25; text-align: center;  color: var(--ink); padding: 8px 14px; border-radius: 22px; border: 3px solid var(--purple); } /* a white bar at the top center */     
         #game-title { margin: 0; font-size: 18px; font-weight: 800; color: var(--purple); } /* name  how its styled */     
         #distance-text { margin: 2px 0 0; font-size: 14px; font-weight: 600; } /* the space between two spots (distance) line styling */     
@@ -34,10 +35,51 @@
         .c.s { bottom: 3px; left: 50%; transform: translateX(-50%); } /* South letter: bottom */     
         .c.w { left: 5px; top: 50%; transform: translateY(-50%); } /* West letter: left */     
         #compass-label { display: inline-block; margin-top: 4px; padding: 2px 8px; border-radius: 10px;  color: var(--purple); font-size: 11px; font-weight: 700; } /* "Facing NE" text under the compass */      
+        
+        
         #map-card { position: fixed; right: 12px; top: 120px; width: 116px; z-index: 25; text-align: center; } /* a lil map picture on the right */     
         #mini-map { width: 116px; height: 116px; border-radius: 16px; overflow: hidden; border: 3px solid #fff; box-shadow: 0 6px 16px rgba(0,0,0,.45); pointer-events: none; } /* smallllll square map; ignores any touch */     
         .mini-credit { font-size: 9px; color: #fff; text-shadow: 0 1px 2px #000; margin-top: 2px; } /* small map text */
 
+        #guide-bubble { display: none; position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--tab-h) + 122px); width: 92%; max-width: 420px; z-index: 28;  color: var(--ink); border: 3px solid var(--ink); border-radius: 22px; padding: 10px 14px 12px; max-height: calc(100vh - var(--tab-h) - 352px); overflow-y: auto; box-shadow: 0 10px 30px rgba(0,0,0,.5); } /* avatar pigon's speech bubble, hidden by default */     
+        #guide-bubble.visible { display: block; } /* showing the bubble text/viewer when it has the visible class */     
+        #guide-bubble::after { content: ""; position: absolute; bottom: -13px; left: 50%; width: 22px; height: 22px;  border-right: 3px solid var(--ink); border-bottom: 3px solid var(--ink); transform: translateX(-50%) rotate(45deg); } /* pointing down at the pigeon */     
+        #guide-name { margin: 0 0 2px; font-size: 12px; font-weight: 800; color: var(--purple); } /* "the pigeon says:" label */     
+        #guide-text { margin: 0; font-size: 15px; line-height: 1.35; font-weight: 600; } /* avatar's main message */     
+        #guide-sub { margin: 4px 0 0; font-size: 12px; color: #5d5675; } /* small distance/time line */     
+        #guide-sub:empty { display: none; } /*  it needs to hidewhen empty */     
+        .guide-buttons { display: none; gap: 8px; margin-top: 10px; } /* introduciton buttons row, hidden by default */     
+        #guide-bubble.intro .guide-buttons { display: flex; } /* showing the buttons only during the intro. https://www.w3schools.com/css/css3_flexbox.asp */     
+        #guide-next, #guide-skip { flex: 1; border-radius: 22px; font-weight: 700; font-size: 14px; } /* both introduction buttons share width and shape */     
+        #guide-next {  color: #fff; border: none; } /* color is filled for  "Next" button */     
+        #guide-skip {  color: var(--purple); border: 2px solid var(--purple); } /* outlined "Skip" button */      
+        
+        #bubble { display: none; position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--tab-h) + 120px); width: 92%; max-width: 440px; z-index: 30;  color: var(--ink); border: 3px solid var(--ink); border-radius: 24px; padding: 12px 14px 14px; max-height: calc(100vh - var(--tab-h) - 210px); overflow-y: auto; box-shadow: 0 10px 30px rgba(0,0,0,.5); } /* the  pop-up shown at each stop */     
+        #bubble.visible { display: block; } /* have it show when "visible" is added */     
+        #bubble::after { content: ""; position: absolute; bottom: -13px; left: 50%; width: 22px; height: 22px;  border-right: 3px solid var(--ink); border-bottom: 3px solid var(--ink); transform: translateX(-50%) rotate(45deg); } /* speech bubble styling */     
+        
+        .tag { display: inline-block;  color: #fff; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 12px; margin-bottom: 8px; } /* puple color "Art Nearby" label */     
+        .bubble-row { display: flex; gap: 10px; align-items: center; } /* pic and title side by side */     
+        
+        .thumb { flex: 0 0 88px; height: 72px; border: 3px solid var(--ink); border-radius: 12px; overflow: hidden;  } /* very small photo frame */     
+        .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; } / Photo fills its frame /     
+        
+        #bubble-title { margin: 0; font-size: 16px; line-height: 1.2; } /* name art */     
+        #bubble-address { font-size: 12px; color: #5d5675; margin-top: 3px; } /* address of art */     
+        #bubble-desc { margin: 8px 0 6px; font-size: 14px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; } /* history preview, which is cut off after 3 lines */     
+        .added { margin: 0 0 8px; font-size: 12px; font-weight: 700; color: var(--green); } /* "Added to your gallery" text */     
+        .bubble-buttons { display: flex; gap: 8px; } /* buttons each/both side by side */     
+        
+        #learn-btn, #continue-btn { flex: 1; border-radius: 22px; font-weight: 700; font-size: 14px; } /* button shapes are the same */     
+        #learn-btn {  color: #fff; border: none; }
+        #continue-btn {  color: var(--purple); border: 2px solid var(--purple); } /* im outlining "Continue Walk" */      
+        .photo-missing { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; text-align: center; padding: 6px;  color: #5b4a8a; font-size: 12px; font-weight: 600; } /* theres a box displayed if a photo file is missing */      
+       
+        #avatar-wrap { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--tab-h) - 12px); z-index: 55; pointer-events: none; text-align: center; } /* pigeon avatar at bottom center, ignores touches */     
+        #animal-avatar { height: 120px; width: auto; display: block; filter: drop-shadow(0 6px 12px rgba(0,0,0,.55)); animation: hop 1.8s infinite ease-in-out; } /* pigeon GIF with a shadow (and a maybe hop or some movemnt? -not there yet) */     
+        #avatar-fallback { font-size: 80px; line-height: 1; display: none; } /* emojis backup, hidden unless the GIF fails */     
+        
+        @keyframes hop { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-7px); } } /* hop/move up 7px and back https://www.w3schools.com/css/css3_animations.asp */
 
         #history-card { 
             display: none; 
