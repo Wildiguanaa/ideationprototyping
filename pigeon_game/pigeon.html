@@ -767,3 +767,46 @@
         return findStop(autoId); // Return the active stop     
     } 
     
+
+
+    // pigeon speech //     
+    function introLines() { // The introduction, one line per bubble       
+        return [ // List of lines         
+            "Hi, I'm " + GUIDE_NAME + " the pigeon, and I'll be your guide today!", // Line 1: say hello         
+            "We're exploring historic art in Downtown Brooklyn: memorials, sculptures and surprises tucked into lobbies, plazas and lawns. There are " + stops.length + " stops on our walk.", // Line 2: the experience         
+            "I'll point you to the nearest stop first. Want to go somewhere else? Open the Map, tap a stop, and I'll change course. I'll use street directions, so we won't try to walk through buildings.", // Line 3: how directions work         
+            "When we reach a stop, I'll tell you its story and add it to your Gallery. Ready? Let's walk!" // Line 4: what happens at stops       
+        ]; 
+    } 
+    
+    function updateGuideName() { guideName.textContent = GUIDE_NAME + " the pigeon says:"; } // Sets the "who is talking" label     
+    function renderIntro() { // Shows the current intro line       
+        const lines = introLines(); // Get the lines       
+        const last = (introStep === lines.length - 1); // Is this the final line?       
+        guideBubble.classList.add("intro"); // Show the intro buttons       
+        updateGuideName(); // Set the label       
+        guideText.textContent = lines[introStep]; // Show the line       
+        guideSub.textContent = ""; // No sub text during the intro       
+        guideNext.textContent = last ? "Let's go!" : "Next"; // Last button says "Let's go!"       
+        guideSkip.style.display = last ? "none" : ""; // Hide "Skip" on the last line     
+    }
+
+    function endIntro() { // Finishes the intro       
+        introStep = -1; // Mark it finished       
+        save("artwalk-intro-done", true); // Remember that       
+        guideBubble.classList.remove("intro"); // Hide the intro buttons       
+        guideKey = ""; // Let the pigeon speak       
+        guideLead = "Here we go! "; // Short cheer       
+        refreshGuidance(); // Show the first direction     
+    }
+    function startIntro() { // Starts (or replays) the intro       
+        introStep = 0; // Back to line 1       
+        renderIntro(); // Show it       
+        updateGuideVisibility(); // Make sure the bubble is visible     
+    } 
+
+    guideNext.addEventListener("click", function () { // "Next" pressed       
+        introStep++; // Move to the next line       
+        if (introStep >= introLines().length) endIntro(); else renderIntro(); // Finish after the last line     
+    });
+  
