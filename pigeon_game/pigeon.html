@@ -1015,3 +1015,73 @@ function openDetail(stop, returnTo) { // Opens the full story page
     showScreen("detail"); // Show the page     
 } 
  
+
+
+// gallery page //     
+function makeCard(stop, unlocked) { // Builds one gallery card       
+    const card = document.createElement(unlocked ? "button" : "div"); // Button if collected, plain box if locked       
+    card.className = "card" + (unlocked ? "" : " locked"); // Style it       
+    if (unlocked) { // Collected cards are clickable         
+        card.type = "button"; // Plain button         
+        card.addEventListener("click", function () { openDetail(stop, "gallery"); }); // Open the story page       
+    } 
+    const photo = document.createElement("div"); // Photo area       
+    photo.className = "card-photo"; // Style it       
+    if (unlocked) { photo.appendChild(makePhoto(stop)); } // Collected: show the photo       
+    else { photo.textContent = "🔒"; photo.setAttribute("aria-hidden", "true"); } // Locked: show a lock        
+    const title = document.createElement("div"); // Title line      
+    title.className = "card-title"; // Style it       
+    title.textContent = stop.name; // Set the text        
+    const address = document.createElement("div"); // Address line       
+    address.className = "card-address"; // Style it       
+    address.textContent = unlocked ? stop.address : "Not found yet"; // Hide the address while locked        
+    card.append(photo, title, address); // Put the pieces in the card       
+    return card; // Hand it back     
+} 
+
+
+
+function renderGallery() { // Fills the gallery       
+    galleryGrid.replaceChildren(); // Clear it       
+    const showMine = (galleryMode === "mine"); // Which toggle is on?       
+    galleryHeading.textContent = showMine ? "Saved Artworks" : "Still to Find"; // Heading text        
+    let count = 0; // How many cards were added       
+    stops.forEach(function (stop) { // For each stop...         
+        const collected = visited.has(stop.id); // ...is it collected?         
+        if (showMine && collected) { galleryGrid.appendChild(makeCard(stop, true)); count++; } // My Collection: collected only         
+        if (!showMine && !collected) { galleryGrid.appendChild(makeCard(stop, false)); count++; } // Explore More: not-yet-found only       
+    }); 
+
+    if (count === 0) { // Nothing to show?         
+        const message = document.createElement("p"); // Make a message         
+        message.className = "empty-msg"; // Style it         
+        message.textContent = showMine ? "Nothing yet. Walk to a stop to collect your first artwork!" : "You've found every artwork. Nice walk!"; // Pick the text         
+        galleryGrid.appendChild(message); // Add it       
+    } 
+
+    const total = stops.length; // Number of stops       
+    const found = visited.size; // Number collected       
+    journeyText.textContent = "You've collected " + found + " of " + total + " artworks!"; // Progress text       
+    journeyFill.style.width = (total ? Math.round(found / total * 100) : 0) + "%"; // Progress bar width        
+    segMine.setAttribute("aria-pressed", String(showMine)); // Update toggle state       
+    segExplore.setAttribute("aria-pressed", String(!showMine)); // Update toggle state     
+} 
+
+segMine.addEventListener("click", function () { galleryMode = "mine"; renderGallery(); }); // "My Collection" pressed     
+segExplore.addEventListener("click", function () { galleryMode = "explore"; renderGallery(); }); // "Explore More" pressed      
+
+resetBtn.addEventListener("click", function () { // "Start Over" pressed       
+    if (!confirm("Start over? This clears your collected artworks.")) return; // Ask first       
+    visited.clear(); // Forget collected stops       
+    save("artwalk-visited", []); // Save that       
+    chosenId = null; // Forget the chosen stop       
+    save("artwalk-target", null); // Save that       
+    autoId = null; // Forget the automatic stop       
+    route = null; // Forget the route       
+    guideKey = ""; // Let the pigeon speak       
+    updatePinStyles(); // Recolor pins       
+    rebuildSelect(); // Update the drop-down       
+    renderGallery(); // Refresh the gallery       
+    refreshGuidance(); // Point to the nearest stop     
+}); 
+
