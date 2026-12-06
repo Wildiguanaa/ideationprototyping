@@ -463,5 +463,25 @@
         }).addTo(bigMap); // Put them on the map      
         
         function buildStopPopup(stop) { // Builds the box shown when you tap a pin     
+            const box = document.createElement("div"); // New container       
+            box.className = "stop-popup"; // Give it its style        
+            const title = document.createElement("strong"); // Bold stop name       
+            title.textContent = stop.name; // Set the text       
+            const address = document.createElement("div"); // Address line       
+            address.textContent = stop.address; // Set the text        
+            const button = document.createElement("button"); // The action button       
+            button.type = "button"; // Plain button       
+            button.className = "go-btn"; // Give it its style 
 
-
+        if (visited.has(stop.id)) { // Already collected?         
+         button.textContent = "✓ Already collected"; // Say so         
+            button.disabled = true; // Can't be pressed       
+        } else if (chosenId === stop.id) { // Already the chosen stop?         
+            button.textContent = "Back to nearest stop (automatic)"; // Offer to undo         
+            button.classList.add("secondary"); // Outlined look         
+            button.addEventListener("click", function () { setTarget(null); bigMap.closePopup(); }); // Clear choice, close box       
+        } else { // Otherwise...         b
+            button.textContent = "Direct me here"; // Offer to guide here         
+            button.addEventListener("click", function () { setTarget(stop.id); bigMap.closePopup(); }); // Choose it, close box       
+        } 
+      
