@@ -727,3 +727,43 @@
         return "turn " + step.modifier + onto; // Normal turns     
     }      
   
+      
+    // deciding where to go (default = nearest stop)//     
+    function setTarget(id) { // Player picks a stop (or null for automatic)       
+        chosenId = id; // Remember the choice       
+        save("artwalk-target", id); // Save it       
+        guideKey = ""; // Let the pigeon speak       
+        guideLead = id ? "Okay, new plan! " : "Back to the nearest stop! "; // Short reaction       
+        rebuildSelect(); // Update the drop-down       
+        refreshGuidance(); // Update everything     
+    } 
+    
+    targetSelect.addEventListener("change", function () { setTarget(targetSelect.value || null); }); // Drop-down changed. Events: https://www.w3schools.com/js/js_events.asp      
+    
+    function resolveActive() { // Works out which stop we're guiding to right now       
+        if (chosenId) { // Did the player pick one?         
+            const chosen = findStop(chosenId); // Look it up         
+            if (chosen && !visited.has(chosenId)) return chosen; // Use it if still valid         
+            chosenId = null; // Otherwise forget it         
+            save("artwalk-target", null); // Save that         
+            rebuildSelect(); // Refresh the drop-down       
+        } 
+        if (!lastPosition) return null; // Can't pick "nearest" without a location        
+        let nearest = null; // Closest stop so far       
+        let nearestDist = Infinity; // Its distance       
+        stops.forEach(function (stop) { // Check every stop         
+            if (visited.has(stop.id)) return; // Skip collected ones         
+            const d = distanceInMeters(lastPosition.lat, lastPosition.lon, stop.lat, stop.lon); // Distance to it         
+            if (d < nearestDist) { nearestDist = d; nearest = stop; } // Keep the closest       
+        });      
+        if (!nearest) { autoId = null; return null; } // Nothing left to visit        
+        const current = (autoId && !visited.has(autoId)) ? findStop(autoId) : null; // The current automatic stop       
+        if (current) { // If we already have one...         
+            const currentDist = distanceInMeters(lastPosition.lat, lastPosition.lon, current.lat, current.lon); // ...its distance         
+            if (nearest.id !== current.id && nearestDist + 30 < currentDist) autoId = nearest.id; // ...switch only if clearly closer       
+        } else { // Otherwise...         
+            autoId = nearest.id; // ...use the nearest       
+        } 
+        return findStop(autoId); // Return the active stop     
+    } 
+    
