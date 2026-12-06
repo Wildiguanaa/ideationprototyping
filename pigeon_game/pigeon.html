@@ -357,7 +357,57 @@
             } // End of stop 7 (add a comma here before adding another stop)     
         ]; 
        
-
+ 
+        /* https://www.w3schools.com/js/js_htmldom.asp */     
+        const video = document.getElementById("camera-feed"); // camera      
+        const distanceText = document.getElementById("distance-text");
+        const hintText = document.getElementById("hint-text");
+        const compassBtn = document.getElementById("compass"); // compass button     
+        const compassDial = document.getElementById("compass-dial");
+        const stopArrow = document.getElementById("stop-arrow"); //arrow for direction
+        const compassLabel = document.getElementById("compass-label"); // the text under compass      
+        const guideBubble = document.getElementById("guide-bubble");      
+        const guideName = document.getElementById("guide-name");    
+        const guideText = document.getElementById("guide-text"); // pigeon's message     
+        const guideSub = document.getElementById("guide-sub"); // distance/time line     
+        const guideNext = document.getElementById("guide-next"); // Intro "Next" button     
+        const guideSkip = document.getElementById("guide-skip"); // Intro "Skip" button      
+        const bubble = document.getElementById("bubble"); // history info pop-up     
+        const bubbleTag = document.getElementById("bubble-tag");     
+        const bubblePhoto = document.getElementById("bubble-photo");   
+        const bubbleTitle = document.getElementById("bubble-title"); 
+        const bubbleAddress = document.getElementById("bubble-address");      
+        const bubbleDesc = document.getElementById("bubble-desc");  
+        const learnBtn = document.getElementById("learn-btn");     
+        const continueBtn = document.getElementById("continue-btn"); // "Continue Walk" button      
+        const avatarImg = document.getElementById("animal-avatar"); // pigeon GIF at the bottom     
+        const avatarFallback = document.getElementById("avatar-fallback"); 
+        const meetImg = document.getElementById("meet-img"); // pigeon picture on "Meet pigeon" page     
+        const meetEmoji = document.getElementById("meet-emoji");   
+        const replayBtn = document.getElementById("replay-intro");       
+        const galleryGrid = document.getElementById("gallery-grid"); 
+        const galleryHeading = document.getElementById("gallery-heading");      
+        const journeyText = document.getElementById("journey-text"); // progress text     
+        const journeyFill = document.getElementById("journey-fill");   
+        const segMine = document.getElementById("seg-mine");     
+        const segExplore = document.getElementById("seg-explore"); // "Explore More" toggle     
+        const resetBtn = document.getElementById("reset-btn"); // "Start Over" button      
+        const detailPhoto = document.getElementById("detail-photo"); 
+        const detailTitle = document.getElementById("detail-title"); 
+        const detailAddress = document.getElementById("detail-address"); 
+        const detailStory = document.getElementById("detail-story"); 
+        const detailFacts = document.getElementById("detail-facts"); // bulleted list //     
+        const targetSelect = document.getElementById("target-select"); // "Direct me to" drop down //
+        const demoBtn = document.getElementById("demo-btn"); // demo mode button     
+        const tabs = document.querySelectorAll(".tab"); // all three menu buttons      
+        
+        const screens = { // Lookup of every full screen by name       
+            map: document.getElementById("map-screen"),    
+            gallery: document.getElementById("gallery-screen"),        
+            avatar: document.getElementById("avatar-screen"), // meet avatar screen       
+            detail: document.getElementById("detail-screen") // Detail screen     
+        }; 
+  
 
         <!-- creates the floating text box at the bottom of the screen -->   
         <div id="ui-overlay">      
