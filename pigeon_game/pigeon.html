@@ -214,6 +214,70 @@
     </div> 
 
 
+    <section id="map-screen" class="screen" aria-label="Map"> <!-- map screen open full-->     
+        <div id="map" role="application" aria-label="Map of art stops. Tap a stop to be directed to it."></div> <!-- leaflet draws the big map here -->     
+        <div id="map-controls">       
+            <button id="map-back" class="back-pill" type="button">← Back to Camera</button>    
+            <div class="pill">         
+                <span><i class="legend-dot" style=""></i>You</span>&nbsp; <!-- blue = you -->         
+                <span><i class="legend-dot" style=""></i>Stop</span>&nbsp; <!-- purple = stop -->         
+                <span><i class="legend-dot" style=""></i>Seen</span> <!-- green = collected -->       
+            </div> 
+            <button id="demo-btn" type="button" aria-pressed="false">Demo mode: off</button> <!-- test -->       
+            <div id="target-box" class="pill"> <!-- "Direct me to"  -->         
+                <label for="target-select">Direct me to:</label>        
+                <select id="target-select"></select>       
+            </div>     
+        </div>  
+    </section>   
+
+    <section id="gallery-screen" class="screen" aria-label="Art gallery">     
+        <button id="gallery-back" class="back-pill" type="button">← Back to Camera</button>   
+        <h1 class="screen-title">Art Gallery</h1>    
+        <div class="seg">      
+            <button id="seg-mine" type="button" aria-pressed="true">My Collection</button>       
+            <button id="seg-explore" type="button" aria-pressed="false">Explore More</button>     
+        </div> 
+        <h2 id="gallery-heading">Saved Artworks</h2>      
+        <div id="gallery-grid" class="grid"></div>     
+        <div class="journey">       
+            <h2>Your Art Journey</h2> <!-- progress -->      
+            <p id="journey-text">You've collected 0 artworks!</p>       
+            <div class="bar"><div id="journey-fill"></div></div> <!-- progress -->     
+        </div>  
+        <button id="reset-btn" class="outline-btn" type="button">Start Over</button> <!-- clear user progress -->   
+    </section>   
+
+    <section id="avatar-screen" class="screen meet" aria-label="Meet your guide">     
+        <button id="avatar-back" class="back-pill" type="button">← Back to Camera</button>     
+        <h1 class="screen-title">Meet Pigeon</h1>     
+        <img id="meet-img" alt="Your pigeon guide" /> <!-- pigeon picture -->     
+        <div id="meet-emoji" class="emoji" aria-hidden="true">🐦</div> <!-- emoji backup -->     
+        <p>This is your pigeon guide through Downtown Brooklyn's hidden art and history.</p> <!-- short description -->     
+        <button id="replay-intro" class="outline-btn" type="button">Hear the intro again</button> <!-- option to replay intro -->   
+    </section>   
+        
+        
+    <section id="detail-screen" class="screen" aria-label="Artwork details"> <!-- "Learn More" screen -->     
+        <button id="detail-back" class="back-pill" type="button">← Back</button>     
+        <div id="detail-photo" class="big-photo"></div> <!-- photo goes here -->     
+        <h1 id="detail-title" class="title-chip">Artwork</h1> <!-- art name -->     
+        <p id="detail-address">Address</p> <!-- art address -->     
+        <p id="detail-story">Story</p> <!-- entire story/history -->     
+        <ul id="detail-facts"></ul> <!-- optional bullet point facts (listed) -->   
+    </section>    
+    
+    <div id="avatar-wrap">   
+        <img id="animal-avatar" alt="Your pigeon guide" /> <!-- pigeon GIF -->     
+        <div id="avatar-fallback" aria-hidden="true">🐦</div> <!-- emoji backup -->  
+    </div>    
+    
+    <nav id="tab-bar" aria-label="Main menu"> <!-- very bottom menu bar -->     
+        <button class="tab" type="button" data-screen="map"><span class="tab-icon" aria-hidden="true">📍</span>Map</button>      
+        <button class="tab" type="button" data-screen="gallery"><span class="tab-icon" aria-hidden="true">🖼</span>Gallery</button>     
+        <button class="tab" type="button" data-screen="avatar"><span class="tab-icon" aria-hidden="true">🐦</span>Avatar</button>   
+    </nav> 
+
         #history-card { 
             display: none; 
             margin-top: 
