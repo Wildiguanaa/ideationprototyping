@@ -512,3 +512,53 @@
         html: '<div class="user-pin"><div class="user-pin-pulse"></div><div class="user-pin-core"></div></div>', // Dot HTML       
         iconSize: [24, 24], iconAnchor: [12, 12] // Size and center point     
     });  
+
+
+    // smaller display map (its only a picture) //     
+    const miniMap = L.map("mini-map", { // Create the small map       
+        zoomControl: false, attributionControl: false, // No buttons or credit box (credit is under it)       
+        dragging: false, touchZoom: false, scrollWheelZoom: false, // Can't move or zoom it       
+        doubleClickZoom: false, boxZoom: false, keyboard: false // Switch off the remaining controls     
+    }).setView(START_VIEW, 16); // Start centered on Downtown Brooklyn     
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(miniMap); // Same street map pictures      
+    
+    const miniRoute = L.polyline([], { color: "#2f7bff", weight: 4 }).addTo(miniMap); // Route line on the mini map      
+    const miniStops = {}; // Lookup of stop dots on the mini map     
+    stops.forEach(function (stop) { // For each stop...       
+        miniStops[stop.id] = L.circleMarker([stop.lat, stop.lon], { // ...add a small dot         
+            radius: 5, color: "#fff", weight: 1.5, fillColor: "#7b55c9", fillOpacity: 1 // Dot look       
+        }).addTo(miniMap);    
+    });
+        
+    miniMap.fitBounds(stops.map(function (s) { return [s.lat, s.lon]; }), { padding: [8, 8] }); // Zoom to fit all stops      
+    
+    function updatePinStyles() { // Recolors pins: green = collected, blue ring = guided-to       
+        stops.forEach(function (stop) { // For each stop...         
+            const seen = visited.has(stop.id); // ...is it collected?         
+            const pin = document.getElementById("pin-" + stop.id); // ...find its pin         
+            if (pin) { // If the pin exists...           
+                pin.classList.toggle("visited", seen); // ...green if collected           
+                pin.classList.toggle("target", stop.id === activeId); // ...blue ring if it's the active stop         
+            } 
+            miniStops[stop.id].setStyle({ fillColor: seen ? "#3aa565" : (stop.id === activeId ? "#2f7bff" : "#7b55c9") }); // Same colors on the mini map       
+        });   
+    } 
+    
+    
+    function rebuildSelect() { // Rebuilds the "Direct me to" drop-down       
+        targetSelect.replaceChildren(); // Empty it first       
+        const auto = document.createElement("option"); // The automatic option       
+        auto.value = ""; // Empty value means "automatic"       
+        auto.textContent = "Nearest stop (automatic)"; // Its label       
+        targetSelect.appendChild(auto); // Add it       
+        stops.forEach(function (stop, index) { // For each stop...         
+            const option = document.createElement("option"); // ...make an option         
+            option.value = stop.id; // ...its value is the stop id         
+            option.textContent = (index + 1) + ". " + stop.name + (visited.has(stop.id) ? " ✓" : ""); // ...label, with a check if collected         
+            option.disabled = visited.has(stop.id); // ...can't pick collected stops         
+            targetSelect.appendChild(option); // ...add it       
+        });    
+        targetSelect.value = chosenId || ""; // Select the current choice     
+    }  
+    
+ 
