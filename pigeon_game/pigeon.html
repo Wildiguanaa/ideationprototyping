@@ -990,7 +990,7 @@ tabs.forEach(function (tab) { // For each menu button...
 
 document.getElementById("map-back").addEventListener("click", function () { showScreen(null); }); // Map back button     
 document.getElementById("gallery-back").addEventListener("click", function () { showScreen(null); }); // Gallery back button     
-document.getElementById("avatar-back").addEventListener("click", function () { showScreen(null); }); // Meet Pidge back button     
+document.getElementById("avatar-back").addEventListener("click", function () { showScreen(null); }); // Meet pigeon back button     
 document.getElementById("detail-back").addEventListener("click", function () { showScreen(detailReturnTo); }); // Detail back button      
 document.addEventListener("keydown", function (event) { 
     if (event.key !== "Escape") return; // Only care about Escape      
@@ -1085,3 +1085,89 @@ resetBtn.addEventListener("click", function () { // "Start Over" pressed
     refreshGuidance(); // Point to the nearest stop     
 }); 
 
+
+// pigeon picture//     
+avatarImg.addEventListener("error", function () { avatarImg.style.display = "none"; avatarFallback.style.display = "block"; }); // If the GIF fails, show the emoji     
+meetImg.addEventListener("error", function () { meetImg.style.display = "none"; meetEmoji.style.display = "block"; }); // Same on the Meet pigeon page    
+avatarImg.src = AVATAR_FILE; // Load the pigeon GIF at the bottom     
+meetImg.src = AVATAR_FILE; // Load it on the Meet pigeon page too      
+
+// demo mode //     
+demoBtn.addEventListener("click", function () { // Demo button pressed       
+    demoMode = !demoMode; // Flip on/off       
+    demoBtn.setAttribute("aria-pressed", String(demoMode)); // Tell screen readers       
+    demoBtn.textContent = "Demo mode: " + (demoMode ? "on (tap map)" : "off"); // Update the label     
+}); 
+
+bigMap.on("click", function (event) { if (demoMode) updateLocation(event.latlng.lat, event.latlng.lng); }); // In demo mode, a map tap moves you there      
+
+
+// compass https://developer.mozilla.org/en-US/docs/Web/API/Device_orientation_events //     
+function cardinal(degrees) { // Degrees to N, NE, E...       
+    const names = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]; // The 8 letters       
+    return names[Math.round(degrees / 45) % 8]; // Pick the closest     
+}
+
+function updateCompass() { // Turns the dial and arrow       
+    compassDial.style.transform = "rotate(" + (-heading) + "deg)"; // Spin the dial so N stays north       
+    if (bearingToNext === null) { stopArrow.style.display = "none"; } // No direction: hide the arrow       
+    else { stopArrow.style.display = "block"; stopArrow.style.transform = "rotate(" + (bearingToNext - heading) + "deg)"; } // Otherwise point it     
+}
+     
+function onOrientation(event) { // Runs when the phone turns       
+    let degrees = null; // Direction we'll work out       
+    if (typeof event.webkitCompassHeading === "number") { degrees = event.webkitCompassHeading; } // iPhone gives it directly      
+    else if (event.absolute === true && event.alpha !== null) { degrees = (360 - event.alpha) % 360; } // Android: convert       
+    if (degrees === null) return; // No usable reading       
+    heading = degrees; // Remember it       
+    compassLabel.textContent = "Facing " + cardinal(degrees); // Show it       
+    updateCompass(); // Turn the dial     
+}
+
+let compassStarted = false; // Have we begun listening?     
+function startCompass() { // Starts listening to the sensors       
+    if (compassStarted) return; // Only once       
+    compassStarted = true; // Mark started       
+    window.addEventListener("deviceorientationabsolute", onOrientation, true); // Android Chrome       
+    window.addEventListener("deviceorientation", onOrientation, true); // iPhone and others     
+} 
+
+const needsPermission = (typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function"); // iPhones require a tap to allow sensors     
+if (needsPermission) { compassLabel.textContent = "Tap to start"; } else { startCompass(); } // iPhone: wait for tap; others: start now     
+compassBtn.addEventListener("click", function () { // Compass tapped       
+    if (!needsPermission) return; // Only iPhones need this       
+    DeviceOrientationEvent.requestPermission() // Ask for permission         
+        .then(function (state) { if (state === "granted") startCompass(); else compassLabel.textContent = "Compass blocked"; }) // Start, or say it's blocked         
+        .catch(function () { compassLabel.textContent = "Compass unavailable"; }); // Say if it fails     
+});
+
+
+// camera https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia //     
+function startCamera() { // Turns on the back camera       
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return; // Stop if unsupported       
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false }) // Ask for the back camera, no sound         
+        .then(function (stream) { video.srcObject = stream; }) // Show it in the video element         
+        .catch(function () { console.log("Camera not available."); }); // If blocked, the app still works     
+} 
+
+// gps  https://www.w3schools.com/html/html5_geolocation.asp //     
+function startGPS() { // Starts tracking your location       
+    if (!navigator.geolocation) { distanceText.textContent = "No location support. Try Demo mode in the map."; return; } // Stop if unsupported       
+    navigator.geolocation.watchPosition( // Get updates as you walk         
+        function (position) { if (demoMode) return; updateLocation(position.coords.latitude, position.coords.longitude); }, // New position (ignored in demo mode)         
+        function () { distanceText.textContent = "Location blocked. Allow it in your browser settings."; }, // Permission denied         
+        { enableHighAccuracy: true, maximumAge: 2000, timeout: 15000 } // Use GPS, allow 2-second-old data, wait up to 15 seconds       
+    ); // End of watchPosition     
+} 
+
+// go //     
+updatePinStyles(); // Color the pins     
+rebuildSelect(); // Fill the drop-down     
+updateCompass(); // Draw the compass     
+if (introStep >= 0) renderIntro(); else refreshGuidance(); // First visit: intro. Otherwise: directions     
+updateGuideVisibility(); // Show the pigeon's bubble     
+startCamera(); // Turn on the camera     
+startGPS(); // Start tracking location   
+</script>
+</body> 
+</html> 
