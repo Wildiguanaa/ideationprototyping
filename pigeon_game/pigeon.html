@@ -709,3 +709,21 @@
     } 
             
         
+    function ensureRoute(target) { // Decides if we need a new route       
+        if (!lastPosition || routeBusy) return; // Need location, and not already busy       
+        const now = Date.now(); // Current time       
+        if (routeFailedFor === target.id && now - routeFailedAt < 30000) return; // After a failure, wait 30 seconds       
+        if (!route || route.forId !== target.id) { fetchRoute(target); return; } // New destination: get a route       
+        if (now - lastRouteTry < MIN_SECONDS_BETWEEN_ROUTES * 1000) return; // Don't ask too often       
+        if (locateOnRoute(lastPosition.lat, lastPosition.lon).dist > OFF_ROUTE_METERS) fetchRoute(target); // Wandered off? Get a new route     
+    }     
+    function turnPhrase(step) { // Turns a step into words like "turn left onto Fulton St"       
+        if (step.type === "arrive") return "you'll reach your stop"; // Final step       
+        if (step.type.indexOf("roundabout") !== -1 || step.type === "rotary") return "go around the roundabout"; // Roundabouts       
+        const onto = step.name ? " onto " + step.name : ""; // Street name, if any       
+        if (step.modifier === "uturn") return "make a U-turn"; // U-turn       
+        if (!step.modifier || step.modifier === "straight") return "keep going straight" + onto; // Straight       
+        if (step.type === "fork") return "keep " + step.modifier + (step.name ? " toward " + step.name : ""); // Forks in the road       
+        return "turn " + step.modifier + onto; // Normal turns     
+    }      
+  
