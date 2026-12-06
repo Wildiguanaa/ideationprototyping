@@ -17,6 +17,26 @@
         button { font: inherit; cursor: pointer; min-height: 44px; } /* we wan t the buttons to be at least 44px tall so they're easy to click */     
         button:focus-visible, select:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; box-shadow: 0 0 0 5px #fff; } /* an outline for keyboard */
     
+        #camera-feed { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; } /* the camera fills the screen behind everything else https://www.w3schools.com/css/css_position.asp */      
+        #top-bar { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); width: 92%; max-width: 460px; z-index: 25; text-align: center;  color: var(--ink); padding: 8px 14px; border-radius: 22px; border: 3px solid var(--purple); } /* a white bar at the top center */     
+        #game-title { margin: 0; font-size: 18px; font-weight: 800; color: var(--purple); } /* name  how its styled */     
+        #distance-text { margin: 2px 0 0; font-size: 14px; font-weight: 600; } /* the space between two spots (distance) line styling */     
+        #hint-text { margin: 2px 0 0; font-size: 12px; color: #5d5675; } /* the small hint under the distance part */     
+        #hint-text:empty { display: none; } /*  the hint is hidden when it has no text */      
+        #compass-wrap { position: fixed; left: 12px; top: 120px; z-index: 25; text-align: center; } /* compass on the screen is on the left side part */     
+        #compass { position: relative; width: 84px; height: 84px; padding: 0; min-height: 0; border-radius: 50%;  border: 3px solid var(--purple); } /* compass is circle ish/round */     
+        #compass-dial { position: absolute; inset: 0; } /* arrow or the part that spins so N points north */     
+        #stop-arrow { position: absolute; inset: 0; display: none; } /* arrows place/layer (hidden until user gives have a direction) */     
+        #stop-arrow::before { content: ""; position: absolute; top: 20px; left: 50%; margin-left: -7px; border-left: 7px solid transparent; border-right: 7px solid transparent; border-bottom: 20px solid var(--purple); } /* a triangle ? using borders */     
+        .c { position: absolute; font-size: 11px; font-weight: 800; color: var(--ink); } /* style for N, E, S, W letters */     
+        .c.n { top: 3px; left: 50%; transform: translateX(-50%); color: #d33; } /* North letter: top, red */     
+        .c.e { right: 5px; top: 50%; transform: translateY(-50%); } /* East letter: right */     
+        .c.s { bottom: 3px; left: 50%; transform: translateX(-50%); } /* South letter: bottom */     
+        .c.w { left: 5px; top: 50%; transform: translateY(-50%); } /* West letter: left */     
+        #compass-label { display: inline-block; margin-top: 4px; padding: 2px 8px; border-radius: 10px;  color: var(--purple); font-size: 11px; font-weight: 700; } /* "Facing NE" text under the compass */      
+        #map-card { position: fixed; right: 12px; top: 120px; width: 116px; z-index: 25; text-align: center; } /* a lil map picture on the right */     
+        #mini-map { width: 116px; height: 116px; border-radius: 16px; overflow: hidden; border: 3px solid #fff; box-shadow: 0 6px 16px rgba(0,0,0,.45); pointer-events: none; } /* smallllll square map; ignores any touch */     
+        .mini-credit { font-size: 9px; color: #fff; text-shadow: 0 1px 2px #000; margin-top: 2px; } /* small map text */
 
 
         #history-card { 
