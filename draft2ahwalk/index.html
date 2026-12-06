@@ -1,1594 +1,1165 @@
-<!DOCTYPE html>
-<html lang="en">
-<head>
-  <meta charset="utf-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Historic Art Walk</title>
-
-  <!-- Leaflet = the free map library -->
-  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-
-  <style>
-    /* ---------- Colors used everywhere (change them here) ---------- */
-    :root {
-      --purple: #7b55c9;
-      --lavender: #b9a2ec;
-      --pale: #f6f2fd;
-      --ink: #1b1530;
-      --green: #3aa565;
-      --blue: #2f7bff;
-      --tab-h: calc(68px + env(safe-area-inset-bottom, 0px));
-    }
-
-    * { box-sizing: border-box; }
-    html, body {
-      margin: 0; height: 100%; overflow: hidden;
-      font-family: -apple-system, BlinkMacSystemFont, sans-serif;
-      background: #111;
-    }
-    button { font: inherit; cursor: pointer; min-height: 44px; }
-    button:focus-visible, select:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; box-shadow: 0 0 0 5px #fff; }
-
-    /* ---------- Camera (behind everything) ---------- */
-    #camera-feed {
-      position: fixed; inset: 0; width: 100%; height: 100%;
-      object-fit: cover; z-index: 1;
-    }
-
-    /* ---------- Top center pill: game name + distance ---------- */
-    #top-bar {
-      position: fixed; top: 12px; left: 50%; transform: translateX(-50%);
-      width: 92%; max-width: 460px; z-index: 25; text-align: center;
-      background: rgba(255,255,255,.95); color: var(--ink);
-      padding: 8px 14px; border-radius: 22px; border: 3px solid var(--purple);
-    }
-    #game-title { margin: 0; font-size: 18px; font-weight: 800; color: var(--purple); }
-    #distance-text { margin: 2px 0 0; font-size: 14px; font-weight: 600; }
-    #hint-text { margin: 2px 0 0; font-size: 12px; color: #5d5675; }
-    #hint-text:empty { display: none; }
-
-    /* ---------- Compass (left side) ---------- */
-    #compass-wrap { position: fixed; left: 12px; top: 120px; z-index: 25; text-align: center; }
-    #compass {
-      position: relative; width: 84px; height: 84px; padding: 0; min-height: 0;
-      border-radius: 50%; background: rgba(255,255,255,.95);
-      border: 3px solid var(--purple);
-    }
-    #compass-dial { position: absolute; inset: 0; }      /* spins so N always points north */
-    #stop-arrow { position: absolute; inset: 0; display: none; }   /* points the way to walk */
-    #stop-arrow::before {
-      content: ""; position: absolute; top: 20px; left: 50%; margin-left: -7px;
-      border-left: 7px solid transparent; border-right: 7px solid transparent;
-      border-bottom: 20px solid var(--purple);
-    }
-    .c { position: absolute; font-size: 11px; font-weight: 800; color: var(--ink); }
-    .c.n { top: 3px; left: 50%; transform: translateX(-50%); color: #d33; }
-    .c.e { right: 5px; top: 50%; transform: translateY(-50%); }
-    .c.s { bottom: 3px; left: 50%; transform: translateX(-50%); }
-    .c.w { left: 5px; top: 50%; transform: translateY(-50%); }
-    #compass-label {
-      display: inline-block; margin-top: 4px; padding: 2px 8px; border-radius: 10px;
-      background: rgba(255,255,255,.95); color: var(--purple); font-size: 11px; font-weight: 700;
-    }
-
-    /* ---------- Little map picture (right side). The Map tab opens the real map. ---------- */
-    #map-card { position: fixed; right: 12px; top: 120px; width: 116px; z-index: 25; text-align: center; }
-    #mini-map {
-      width: 116px; height: 116px; border-radius: 16px; overflow: hidden;
-      border: 3px solid #fff; box-shadow: 0 6px 16px rgba(0,0,0,.45);
-      pointer-events: none;
-    }
-    .mini-credit { font-size: 9px; color: #fff; text-shadow: 0 1px 2px #000; margin-top: 2px; }
-
-    /* ---------- Guide bubble (the animal talking to you) ---------- */
-    #guide-bubble {
-      display: none; position: fixed; left: 50%; transform: translateX(-50%);
-      bottom: calc(var(--tab-h) + 122px);
-      width: 92%; max-width: 420px; z-index: 28;
-      background: #fff; color: var(--ink);
-      border: 3px solid var(--ink); border-radius: 22px; padding: 10px 14px 12px;
-      max-height: calc(100vh - var(--tab-h) - 122px - 230px); overflow-y: auto;
-      box-shadow: 0 10px 30px rgba(0,0,0,.5);
-    }
-    #guide-bubble.visible { display: block; }
-    #guide-bubble::after {
-      content: ""; position: absolute; bottom: -13px; left: 50%;
-      width: 22px; height: 22px; background: #fff;
-      border-right: 3px solid var(--ink); border-bottom: 3px solid var(--ink);
-      transform: translateX(-50%) rotate(45deg);
-    }
-    #guide-name { margin: 0 0 2px; font-size: 12px; font-weight: 800; color: var(--purple); }
-    #guide-text { margin: 0; font-size: 15px; line-height: 1.35; font-weight: 600; }
-    #guide-sub { margin: 4px 0 0; font-size: 12px; color: #5d5675; }
-    #guide-sub:empty { display: none; }
-    .guide-buttons { display: none; gap: 8px; margin-top: 10px; }
-    #guide-bubble.intro .guide-buttons { display: flex; }
-    #guide-next, #guide-skip { flex: 1; border-radius: 22px; font-weight: 700; font-size: 14px; }
-    #guide-next { background: var(--purple); color: #fff; border: none; }
-    #guide-skip { background: #fff; color: var(--purple); border: 2px solid var(--purple); }
-
-    /* ---------- Story pop-up (speech bubble when you reach a stop) ---------- */
-    #bubble {
-      display: none; position: fixed; left: 50%; transform: translateX(-50%);
-      bottom: calc(var(--tab-h) + 120px);
-      width: 92%; max-width: 440px; z-index: 30;
-      background: #fff; color: var(--ink);
-      border: 3px solid var(--ink); border-radius: 24px; padding: 12px 14px 14px;
-      max-height: calc(100vh - var(--tab-h) - 120px - 90px); overflow-y: auto;
-      box-shadow: 0 10px 30px rgba(0,0,0,.5);
-    }
-    #bubble.visible { display: block; }
-    #bubble::after {
-      content: ""; position: absolute; bottom: -13px; left: 50%;
-      width: 22px; height: 22px; background: #fff;
-      border-right: 3px solid var(--ink); border-bottom: 3px solid var(--ink);
-      transform: translateX(-50%) rotate(45deg);
-    }
-    .tag {
-      display: inline-block; background: var(--purple); color: #fff;
-      font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 12px; margin-bottom: 8px;
-    }
-    .bubble-row { display: flex; gap: 10px; align-items: center; }
-    .thumb {
-      flex: 0 0 88px; height: 72px; border: 3px solid var(--ink);
-      border-radius: 12px; overflow: hidden; background: #e6defa;
-    }
-    .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-    #bubble-title { margin: 0; font-size: 16px; line-height: 1.2; }
-    #bubble-address { font-size: 12px; color: #5d5675; margin-top: 3px; }
-    #bubble-desc {
-      margin: 8px 0 6px; font-size: 14px; line-height: 1.4;
-      display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
-    }
-    .added { margin: 0 0 8px; font-size: 12px; font-weight: 700; color: var(--green); }
-    .bubble-buttons { display: flex; gap: 8px; }
-    #learn-btn, #continue-btn { flex: 1; border-radius: 22px; font-weight: 700; font-size: 14px; }
-    #learn-btn { background: var(--purple); color: #fff; border: none; }
-    #continue-btn { background: #fff; color: var(--purple); border: 2px solid var(--purple); }
-
-    /* ---------- Photos (with a fallback box if a file is missing) ---------- */
-    .photo-missing {
-      width: 100%; height: 100%; display: flex; align-items: center; justify-content: center;
-      text-align: center; padding: 6px; background: #e6defa; color: #5b4a8a;
-      font-size: 12px; font-weight: 600;
-    }
-
-    /* ---------- Avatar (bottom center, always visible) ---------- */
-    #avatar-wrap {
-      position: fixed; left: 50%; transform: translateX(-50%);
-      bottom: calc(var(--tab-h) - 12px); z-index: 55; pointer-events: none; text-align: center;
-    }
-    #animal-avatar {
-      height: 120px; width: auto; display: block;
-      filter: drop-shadow(0 6px 12px rgba(0,0,0,.55));
-      animation: hop 1.8s infinite ease-in-out;
-    }
-    #avatar-fallback { font-size: 80px; line-height: 1; display: none; }
-    @keyframes hop { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }
-
-    /* ---------- Bottom tab bar ---------- */
-    #tab-bar {
-      position: fixed; left: 0; right: 0; bottom: 0; height: var(--tab-h); z-index: 60;
-      background: var(--lavender); border-radius: 22px 22px 0 0;
-      display: flex; justify-content: space-around; align-items: flex-start;
-      padding: 14px 8px env(safe-area-inset-bottom, 0px);
-    }
-    .tab {
-      background: none; border: none; color: var(--ink); font-size: 12px; font-weight: 700;
-      min-width: 84px; min-height: 48px; border-radius: 16px;
-      display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
-    }
-    .tab-icon { font-size: 20px; line-height: 1; }
-    .tab[aria-current="page"] { background: rgba(255,255,255,.75); }
-
-    /* ---------- Full screens (map, gallery, avatar, details) ---------- */
-    .screen {
-      display: none; position: fixed; top: 0; left: 0; right: 0; bottom: var(--tab-h);
-      z-index: 40; background: var(--pale); color: var(--ink);
-      overflow-y: auto; padding: 14px 16px 200px;   /* extra space so the avatar never covers text */
-    }
-    .screen.open { display: block; }
-    .back-pill {
-      background: var(--purple); color: #fff; border: none; border-radius: 22px;
-      padding: 0 16px; font-size: 13px; font-weight: 700;
-    }
-    .outline-btn {
-      margin-top: 14px; background: none; border: 2px solid var(--purple);
-      color: var(--purple); border-radius: 22px; padding: 0 16px; font-weight: 700; font-size: 13px;
-    }
-    .screen-title { font-size: 22px; margin: 12px 0; }
-
-    /* Map screen */
-    #map-screen { padding: 0; background: #222; overflow: hidden; }
-    #map { position: absolute; inset: 0; }
-    #map-controls {
-      position: absolute; top: 12px; left: 12px; right: 12px; z-index: 1000;
-      display: flex; gap: 8px; flex-wrap: wrap; justify-content: space-between; align-items: center;
-    }
-    .pill {
-      background: rgba(255,255,255,.95); color: var(--ink); padding: 8px 14px;
-      border-radius: 22px; font-size: 13px; font-weight: 600; border: 2px solid var(--purple);
-    }
-    .legend-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; }
-    #demo-btn {
-      background: #fff; color: var(--ink); border: 2px solid var(--ink);
-      padding: 0 14px; border-radius: 22px; font-weight: 600; font-size: 13px;
-    }
-    #demo-btn[aria-pressed="true"] { background: #007aff; color: #fff; border-color: #007aff; }
-
-    #target-box { width: 100%; display: flex; gap: 8px; align-items: center; }
-    #target-box label { font-weight: 700; white-space: nowrap; }
-    #target-select {
-      flex: 1; min-width: 0; min-height: 36px; font-size: 14px;
-      border: 2px solid var(--purple); border-radius: 12px; background: #fff; color: var(--ink);
-    }
-
-    .stop-popup { font-size: 13px; line-height: 1.35; }
-    .stop-popup strong { display: block; font-size: 14px; margin-bottom: 2px; }
-    .go-btn {
-      margin-top: 8px; width: 100%; min-height: 40px; border: none; border-radius: 20px;
-      background: var(--blue); color: #fff; font-weight: 700; font-size: 14px;
-    }
-    .go-btn.secondary { background: #fff; color: var(--blue); border: 2px solid var(--blue); }
-    .go-btn:disabled { background: #ccc; color: #555; cursor: default; }
-
-    /* Map pins */
-    .art-pin {
-      background: var(--purple); color: #fff; border: 2px solid #fff; border-radius: 50%;
-      width: 28px; height: 28px; display: flex; align-items: center; justify-content: center;
-      font-weight: 800; font-size: 12px; box-shadow: 0 3px 8px rgba(0,0,0,.45);
-    }
-    .art-pin.visited { background: var(--green); }
-    .art-pin.target { box-shadow: 0 0 0 4px var(--blue), 0 3px 8px rgba(0,0,0,.45); }   /* blue ring = where you're being guided */
-    .user-pin { position: relative; width: 24px; height: 24px; }
-    .user-pin-pulse {
-      position: absolute; inset: 0; border-radius: 50%;
-      background: rgba(0,122,255,.35); animation: pulse 1.8s infinite ease-out;
-    }
-    .user-pin-core {
-      position: absolute; top: 5px; left: 5px; width: 14px; height: 14px;
-      border-radius: 50%; background: #007aff; border: 2.5px solid #fff;
-    }
-    @keyframes pulse { from { transform: scale(.8); opacity: 1; } to { transform: scale(2.1); opacity: 0; } }
-
-    /* Gallery screen */
-    .seg { display: flex; background: var(--purple); border-radius: 22px; padding: 4px; margin-bottom: 14px; }
-    .seg button {
-      flex: 1; border: none; background: none; color: #fff; border-radius: 18px;
-      font-size: 13px; font-weight: 700; min-height: 40px;
-    }
-    .seg button[aria-pressed="true"] { background: #fff; color: var(--purple); }
-    #gallery-heading { font-size: 15px; margin: 0 0 8px; }
-    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-    .card {
-      background: #fff; border: 2px solid #e1d8f5; border-radius: 14px; padding: 8px;
-      text-align: left; color: var(--ink); min-height: 0; display: block; width: 100%;
-    }
-    .card-photo {
-      height: 100px; border-radius: 10px; overflow: hidden; background: #e6defa;
-      display: flex; align-items: center; justify-content: center; font-size: 28px;
-    }
-    .card-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
-    .card-title { font-size: 13px; font-weight: 700; margin-top: 6px; line-height: 1.2; }
-    .card-address { font-size: 11px; color: #5d5675; margin-top: 2px; }
-    .card.locked { opacity: .65; }
-    .empty-msg { grid-column: 1 / -1; color: #5d5675; font-size: 14px; }
-    .journey {
-      margin-top: 18px; background: #fff; border: 2px solid #e1d8f5;
-      border-radius: 14px; padding: 12px;
-    }
-    .journey h2 { margin: 0 0 4px; font-size: 14px; }
-    .journey p { margin: 0 0 8px; font-size: 14px; }
-    .bar { height: 10px; background: #e6defa; border-radius: 6px; overflow: hidden; }
-    #journey-fill { height: 100%; width: 0; background: var(--purple); }
-
-    /* Avatar screen */
-    .avatar-list { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
-    .avatar-choice {
-      background: #fff; border: 3px solid #e1d8f5; border-radius: 14px; padding: 10px;
-      display: flex; flex-direction: column; align-items: center; gap: 6px;
-      font-weight: 700; color: var(--ink);
-    }
-    .avatar-choice[aria-pressed="true"] { border-color: var(--purple); background: #efe8fc; }
-    .avatar-choice img { height: 80px; width: auto; }
-    .avatar-choice .emoji { font-size: 56px; line-height: 80px; display: none; }
-
-    /* Detail screen ("Learn More") */
-    .big-photo {
-      margin-top: 12px; height: 220px; border: 3px solid var(--ink);
-      border-radius: 14px; overflow: hidden; background: #e6defa;
-    }
-    .big-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
-    .title-chip {
-      display: inline-block; margin: 14px 0 6px; background: var(--purple); color: #fff;
-      font-size: 16px; padding: 8px 16px; border-radius: 22px;
-    }
-    #detail-address { margin: 0 0 10px; font-size: 13px; color: #5d5675; }
-    #detail-story { font-size: 15px; line-height: 1.5; }
-    #detail-facts { font-size: 15px; line-height: 1.5; padding-left: 20px; }
-
-    /* Respect phone "reduce motion" settings */
-    @media (prefers-reduced-motion: reduce) {
-      #animal-avatar, .user-pin-pulse { animation: none; }
-    }
-  </style>
-</head>
-<body>
-
-  <!-- Live camera -->
-  <video id="camera-feed" autoplay playsinline muted aria-hidden="true"></video>
-
-  <!-- Top center: game name, distance, and a hint -->
-  <div id="top-bar">
-    <h1 id="game-title">Historic Art Walk</h1>
-    <p id="distance-text">Finding your location…</p>
-    <p id="hint-text"></p>
-  </div>
-
-  <!-- Compass (left side) -->
-  <div id="compass-wrap">
-    <button id="compass" type="button" aria-label="Compass. The purple arrow points the way to walk.">
-      <div id="compass-dial" aria-hidden="true">
-        <span class="c n">N</span><span class="c e">E</span><span class="c s">S</span><span class="c w">W</span>
-      </div>
-      <div id="stop-arrow" aria-hidden="true"></div>
-    </button>
-    <div id="compass-label" role="status">Compass</div>
-  </div>
-
-  <!-- Little map picture (right side) -->
-  <div id="map-card">
-    <div id="mini-map" aria-hidden="true"></div>
-    <div class="mini-credit">© OpenStreetMap</div>
-  </div>
-
-  <!-- Guide bubble: the animal introduces itself, then gives directions -->
-  <div id="guide-bubble" role="region" aria-label="Your guide">
-    <p id="guide-name">Your guide says:</p>
-    <p id="guide-text" aria-live="polite">Hello!</p>
-    <p id="guide-sub"></p>
-    <div class="guide-buttons">
-      <button id="guide-skip" type="button">Skip intro</button>
-      <button id="guide-next" type="button">Next</button>
-    </div>
-  </div>
-
-  <!-- Story pop-up (appears when you reach a stop) -->
-  <div id="bubble" role="dialog" aria-labelledby="bubble-title" aria-describedby="bubble-desc">
-    <div class="tag" id="bubble-tag">Art Nearby</div>
-    <div class="bubble-row">
-      <div class="thumb" id="bubble-photo"></div>
-      <div>
-        <h2 id="bubble-title">Artwork</h2>
-        <div id="bubble-address">Address</div>
-      </div>
-    </div>
-    <p id="bubble-desc">Story</p>
-    <p class="added">✓ Added to your gallery</p>
-    <div class="bubble-buttons">
-      <button id="learn-btn" type="button">Learn More</button>
-      <button id="continue-btn" type="button">Continue Walk</button>
-    </div>
-  </div>
-
-  <!-- MAP screen -->
-  <section id="map-screen" class="screen" aria-label="Map">
-    <div id="map" role="application" aria-label="Map of art stops. Tap a stop to be directed to it."></div>
-    <div id="map-controls">
-      <button id="map-back" class="back-pill" type="button">← Back to Camera</button>
-      <div class="pill">
-        <span><i class="legend-dot" style="background:#007aff"></i>You</span>&nbsp;
-        <span><i class="legend-dot" style="background:#7b55c9"></i>Stop</span>&nbsp;
-        <span><i class="legend-dot" style="background:#3aa565"></i>Seen</span>
-      </div>
-      <button id="demo-btn" type="button" aria-pressed="false">Demo mode: off</button>
-      <div id="target-box" class="pill">
-        <label for="target-select">Direct me to:</label>
-        <select id="target-select"></select>
-      </div>
-    </div>
-  </section>
-
-  <!-- GALLERY screen -->
-  <section id="gallery-screen" class="screen" aria-label="Art gallery">
-    <button id="gallery-back" class="back-pill" type="button">← Back to Camera</button>
-    <h1 class="screen-title">Art Gallery</h1>
-    <div class="seg">
-      <button id="seg-mine" type="button" aria-pressed="true">My Collection</button>
-      <button id="seg-explore" type="button" aria-pressed="false">Explore More</button>
-    </div>
-    <h2 id="gallery-heading">Saved Artworks</h2>
-    <div id="gallery-grid" class="grid"></div>
-    <div class="journey">
-      <h2>🏆 Your Art Journey</h2>
-      <p id="journey-text">You've collected 0 artworks!</p>
-      <div class="bar"><div id="journey-fill"></div></div>
-    </div>
-    <button id="reset-btn" class="outline-btn" type="button">Start Over</button>
-  </section>
-
-  <!-- AVATAR screen -->
-  <section id="avatar-screen" class="screen" aria-label="Choose your guide">
-    <button id="avatar-back" class="back-pill" type="button">← Back to Camera</button>
-    <h1 class="screen-title">Choose Your Guide</h1>
-    <div id="avatar-list" class="avatar-list"></div>
-    <button id="replay-intro" class="outline-btn" type="button">Hear the intro again</button>
-  </section>
-
-  <!-- DETAIL screen (opened by "Learn More") -->
-  <section id="detail-screen" class="screen" aria-label="Artwork details">
-    <button id="detail-back" class="back-pill" type="button">← Back</button>
-    <div id="detail-photo" class="big-photo"></div>
-    <h1 id="detail-title" class="title-chip">Artwork</h1>
-    <p id="detail-address">Address</p>
-    <p id="detail-story">Story</p>
-    <ul id="detail-facts"></ul>
-  </section>
-
-  <!-- Avatar, bottom center -->
-  <div id="avatar-wrap">
-    <img id="animal-avatar" alt="Your animal guide" />
-    <div id="avatar-fallback" aria-hidden="true">🐦</div>
-  </div>
-
-  <!-- Bottom tab bar -->
-  <nav id="tab-bar" aria-label="Main menu">
-    <button class="tab" type="button" data-screen="map"><span class="tab-icon" aria-hidden="true">📍</span>Map</button>
-    <button class="tab" type="button" data-screen="gallery"><span class="tab-icon" aria-hidden="true">🖼️</span>Gallery</button>
-    <button class="tab" type="button" data-screen="avatar"><span class="tab-icon" aria-hidden="true">🐦</span>Avatar</button>
-  </nav>
-
-  <script>
-    /* =====================================================
-       1. SETTINGS YOU CAN EDIT
-       ===================================================== */
-
-    // Animal guides. Put each GIF in the same folder as this page.
-    //   name      = the kind of animal
-    //   guideName = the character's own name (they use it when introducing themselves)
-    // Delete any lines for animals you don't have. If a file is missing, the emoji shows instead.
-    const AVATAR_CHOICES = [
-      { name: "Pigeon",   guideName: "Pidge",  file: "pigeon.gif",   emoji: "🐦" },
-      { name: "Squirrel", guideName: "Nutmeg", file: "squirrel.gif", emoji: "🐿️" },
-      { name: "Rat",      guideName: "Scout",  file: "rat.gif",      emoji: "🐀" }
-    ];
-
-    const START_VIEW = [40.6930, -73.9865];
-
-    // WALKING DIRECTIONS
-    // This free public service uses OpenStreetMap streets and paths, so routes go around
-    // buildings. It's fine for testing. For a real launch, use a service you have an
-    // account with (for example Mapbox, OpenRouteService or your own server) and change this link.
-    const ROUTE_URL = "https://routing.openstreetmap.de/routed-foot/route/v1/foot/";
-    const WALK_METERS_PER_MIN = 80;      // average walking speed
-    const OFF_ROUTE_METERS = 40;         // farther than this from the route = ask for a new route
-    const MIN_SECONDS_BETWEEN_ROUTES = 8;
-
-    // Each stop has:
-    //   photo    = path to YOUR photo of the piece (put images in a "photos" folder)
-    //   photoAlt = short description of the photo, read aloud by screen readers
-    //   radius   = how close you must be, in METERS, to trigger the pop-up
-    //   facts    = (optional) add   facts: ["First fact", "Second fact"],   for bullets on the "Learn More" page
-    const stops = [
-      {
-        id: "1a",
-        name: "Transit Workers WWII Memorial Wall",
-        address: "370 Jay St (Lobby)",
-        lat: 40.69324, lon: -73.98732, radius: 15,
-        photo: "photos/1a.jpg",
-        photoAlt: "The Transit Workers WWII memorial wall in the lobby of 370 Jay Street",
-        story: "Originally installed in the lobby of the NYC Board of Transportation headquarters, this memorial honors the transit workers who served and lost their lives during World War II."
-      },
-      {
-        id: "1b",
-        name: 'Subway "Money Train" Doors & Vaults',
-        address: "Jay St–MetroTech Station (Under 370 Jay St)",
-        lat: 40.69295, lon: -73.98725, radius: 15,
-        photo: "photos/1b.jpg",
-        photoAlt: "The old money train vault doors at Jay St–MetroTech station",
-        story: "Beneath 370 Jay Street sat the fortified subterranean vault and dedicated track platform where armored subway 'Money Trains' unloaded millions in cash tokens and fares collected across the city."
-      },
-      {
-        id: "2a",
-        name: '"Public Figures" by Do-Ho Suh',
-        address: "Brooklyn Commons (Central Lawn)",
-        lat: 40.69345, lon: -73.98575, radius: 14,
-        photo: "photos/2a.jpg",
-        photoAlt: "Public Figures, a stone pedestal supported by many tiny figures",
-        story: "Installed in 1998, Do-Ho Suh inverted traditional public monuments by leaving the top of a massive stone pedestal completely empty—supported from underneath by hundreds of tiny, diverse figures."
-      },
-      {
-        id: "2b",
-        name: '"Just Two of Us" by Katharina Grosse',
-        address: "Brooklyn Commons (Central Lawn)",
-        lat: 40.69338, lon: -73.98555, radius: 14,
-        photo: "photos/2b.jpg",
-        photoAlt: "Neon pink, yellow and green spray-painted fiberglass forms on a lawn",
-        story: "From 2013 to 2014, Katharina Grosse transformed this green plaza into an alien landscape with 18 jagged fiberglass forms spray-painted in neon pink, yellow, and green."
-      },
-      {
-        id: "2c",
-        name: '"The Truth Is I See You" by Hank Willis Thomas',
-        address: "Brooklyn Commons (Walkways & Plaza)",
-        lat: 40.69325, lon: -73.98595, radius: 15,
-        photo: "photos/2c.jpg",
-        photoAlt: "Colorful banners with phrases about truth hanging over a plaza walkway",
-        story: "Suspended overhead along the walkways and plaza, Hank Willis Thomas's colorful banners featured phrases about truth and perception written in multiple languages spoken across Brooklyn."
-      },
-      {
-        id: "2d",
-        name: '"Lost Man Creek" by Olafur Eliasson',
-        address: "Brooklyn Commons (East Lawn)",
-        lat: 40.69348, lon: -73.98520, radius: 15,
-        photo: "photos/2d.jpg",
-        photoAlt: "A mossy fallen redwood log with a misting system on a lawn",
-        story: "Olafur Eliasson brought a slice of Pacific Northwest ecology to Downtown Brooklyn, placing a mossy fallen redwood log complete with a live misting system on the East Lawn."
-      },
-      {
-        id: "3",
-        name: '"In Every Transition, A Pattern" (MASARY)',
-        address: "422 Fulton St (Former Macy's Windows)",
-        lat: 40.69122, lon: -73.98664, radius: 18,
-        photo: "photos/3.jpg",
-        photoAlt: "The MASARY artwork in the former Macy's windows on Fulton Street",
-        story: "TODO: write this stop's story. Your upload was cut off here, so add the text you want."
-      }
-      // ← add your remaining stops here (copy a block, add a comma between blocks)
-    ];
-
-    /* =====================================================
-       2. GRAB THE PAGE ELEMENTS
-       ===================================================== */
-    const video         = document.getElementById("camera-feed");
-    const distanceText  = document.getElementById("distance-text");
-    const hintText      = document.getElementById("hint-text");
-
-    const compassBtn    = document.getElementById("compass");
-    const compassDial   = document.getElementById("compass-dial");
-    const stopArrow     = document.getElementById("stop-arrow");
-    const compassLabel  = document.getElementById("compass-label");
-
-    const guideBubble   = document.getElementById("guide-bubble");
-    const guideName     = document.getElementById("guide-name");
-    const guideText     = document.getElementById("guide-text");
-    const guideSub      = document.getElementById("guide-sub");
-    const guideNext     = document.getElementById("guide-next");
-    const guideSkip     = document.getElementById("guide-skip");
-
-    const bubble        = document.getElementById("bubble");
-    const bubbleTag     = document.getElementById("bubble-tag");
-    const bubblePhoto   = document.getElementById("bubble-photo");
-    const bubbleTitle   = document.getElementById("bubble-title");
-    const bubbleAddress = document.getElementById("bubble-address");
-    const bubbleDesc    = document.getElementById("bubble-desc");
-    const learnBtn      = document.getElementById("learn-btn");
-    const continueBtn   = document.getElementById("continue-btn");
-
-    const avatarImg      = document.getElementById("animal-avatar");
-    const avatarFallback = document.getElementById("avatar-fallback");
-    const avatarList     = document.getElementById("avatar-list");
-    const replayBtn      = document.getElementById("replay-intro");
-
-    const galleryGrid    = document.getElementById("gallery-grid");
-    const galleryHeading = document.getElementById("gallery-heading");
-    const journeyText    = document.getElementById("journey-text");
-    const journeyFill    = document.getElementById("journey-fill");
-    const segMine        = document.getElementById("seg-mine");
-    const segExplore     = document.getElementById("seg-explore");
-    const resetBtn       = document.getElementById("reset-btn");
-
-    const detailPhoto   = document.getElementById("detail-photo");
-    const detailTitle   = document.getElementById("detail-title");
-    const detailAddress = document.getElementById("detail-address");
-    const detailStory   = document.getElementById("detail-story");
-    const detailFacts   = document.getElementById("detail-facts");
-
-    const targetSelect = document.getElementById("target-select");
-    const demoBtn      = document.getElementById("demo-btn");
-    const tabs         = document.querySelectorAll(".tab");
-
-    const screens = {
-      map:     document.getElementById("map-screen"),
-      gallery: document.getElementById("gallery-screen"),
-      avatar:  document.getElementById("avatar-screen"),
-      detail:  document.getElementById("detail-screen")
-    };
-
-    /* =====================================================
-       3. SAVING (so progress survives a page refresh)
-       ===================================================== */
-    function loadSaved(key, fallback) {
-      try {
-        const text = localStorage.getItem(key);
-        return text ? JSON.parse(text) : fallback;
-      } catch (error) { return fallback; }
-    }
-    function save(key, value) {
-      try { localStorage.setItem(key, JSON.stringify(value)); } catch (error) { /* ignore */ }
-    }
-
-    /* =====================================================
-       4. THINGS THE APP REMEMBERS
-       ===================================================== */
-    const visited = new Set(loadSaved("artwalk-visited", []));   // ids of collected stops
-
-    // WHERE THE GUIDE LEADS YOU
-    //   chosenId = a stop YOU picked on the map (or null)
-    //   autoId   = the nearest stop, picked automatically when you haven't chosen
-    //   activeId = whichever of those two is being used right now
-    let chosenId = loadSaved("artwalk-target", null);
-    let autoId = null;
-    let activeId = null;
-
-    // The walking route that's currently loaded
-    let route = null;               // { forId, coords: [[lat, lon], ...], steps: [...] }
-    let routeBusy = false;          // true while we wait for the routing service
-    let lastRouteTry = 0;
-    let routeFailedFor = null;      // stop id whose route could not be loaded
-    let routeFailedAt = 0;
-
-    let popupOpen = false;
-    let currentStop = null;
-    let currentScreen = null;       // "map", "gallery", "avatar", "detail" or null (camera)
-    let detailReturnTo = null;
-    let galleryMode = "mine";
-    let demoMode = false;
-    let userMarker = null;
-    let miniUser = null;
-    let lastPosition = null;
-    let lastFocused = null;
-    let heading = 0;                // which way the phone faces (0 = north)
-    let bearingToNext = null;       // which way to walk (0 = north)
-
-    // The guide's talking
-    let currentAvatar = 0;
-    let introStep = loadSaved("artwalk-intro-done", false) ? -1 : 0;   // -1 = intro finished
-    let guideKey = "";              // changes when there's something new to say
-    let guideLead = "";             // a short cheer added to the next message ("Nice find! ")
-
-    // Forget a saved choice that no longer makes sense
-    if (chosenId !== null && (!stops.some(function (s) { return s.id === chosenId; }) || visited.has(chosenId))) {
-      chosenId = null;
-      save("artwalk-target", null);
-    }
-
-    function findStop(id) {
-      return stops.find(function (s) { return s.id === id; }) || null;
-    }
-
-    /* =====================================================
-       5. THE BIG MAP (opens with the Map tab)
-       ===================================================== */
-    const bigMap = L.map("map", { zoomControl: false }).setView(START_VIEW, 16);
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      maxZoom: 19,
-      attribution: "© OpenStreetMap contributors"
-    }).addTo(bigMap);
-
-    // The box that opens when you tap a pin
-    function buildStopPopup(stop) {
-      const box = document.createElement("div");
-      box.className = "stop-popup";
-
-      const title = document.createElement("strong");
-      title.textContent = stop.name;
-      const address = document.createElement("div");
-      address.textContent = stop.address;
-
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "go-btn";
-
-      if (visited.has(stop.id)) {
-        button.textContent = "✓ Already collected";
-        button.disabled = true;
-      } else if (chosenId === stop.id) {
-        button.textContent = "Back to nearest stop (automatic)";
-        button.classList.add("secondary");
-        button.addEventListener("click", function () { setTarget(null); bigMap.closePopup(); });
-      } else {
-        button.textContent = "Direct me here";
-        button.addEventListener("click", function () { setTarget(stop.id); bigMap.closePopup(); });
-      }
-
-      box.append(title, address, button);
-      return box;
-    }
-
-    stops.forEach(function (stop, index) {
-      const icon = L.divIcon({
-        className: "",
-        html: '<div class="art-pin" id="pin-' + stop.id + '">' + (index + 1) + "</div>",
-        iconSize: [28, 28], iconAnchor: [14, 14]
-      });
-      const marker = L.marker([stop.lat, stop.lon], {
-        icon: icon,
-        title: stop.name,
-        alt: "Stop " + (index + 1) + ": " + stop.name
-      }).addTo(bigMap);
-      marker.bindPopup(function () { return buildStopPopup(stop); });
-    });
-
-    // The line showing where to walk.
-    // Solid = real walking route around buildings. Dashed = straight-line backup.
-    const routeStyle    = { color: "#2f7bff", weight: 6, opacity: 0.9, dashArray: null };
-    const fallbackStyle = { color: "#2f7bff", weight: 4, opacity: 0.8, dashArray: "8 8" };
-    const routeLine = L.polyline([], routeStyle).addTo(bigMap);
-
-    const userIcon = L.divIcon({
-      className: "",
-      html: '<div class="user-pin"><div class="user-pin-pulse"></div><div class="user-pin-core"></div></div>',
-      iconSize: [24, 24], iconAnchor: [12, 12]
-    });
-
-    /* =====================================================
-       6. THE LITTLE MAP PICTURE (can't be dragged or tapped)
-       ===================================================== */
-    const miniMap = L.map("mini-map", {
-      zoomControl: false, attributionControl: false,
-      dragging: false, touchZoom: false, scrollWheelZoom: false,
-      doubleClickZoom: false, boxZoom: false, keyboard: false
-    }).setView(START_VIEW, 16);
-    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(miniMap);
-
-    const miniRoute = L.polyline([], { color: "#2f7bff", weight: 4 }).addTo(miniMap);
-
-    const miniStops = {};   // id → little dot on the mini map
-    stops.forEach(function (stop) {
-      miniStops[stop.id] = L.circleMarker([stop.lat, stop.lon], {
-        radius: 5, color: "#fff", weight: 1.5, fillColor: "#7b55c9", fillOpacity: 1
-      }).addTo(miniMap);
-    });
-    miniMap.fitBounds(stops.map(function (s) { return [s.lat, s.lon]; }), { padding: [8, 8] });
-
-    // Pin colors: collected = green, the stop you're being guided to = blue ring
-    function updatePinStyles() {
-      stops.forEach(function (stop) {
-        const seen = visited.has(stop.id);
-        const pin = document.getElementById("pin-" + stop.id);
-        if (pin) {
-          pin.classList.toggle("visited", seen);
-          pin.classList.toggle("target", stop.id === activeId);
-        }
-        miniStops[stop.id].setStyle({
-          fillColor: seen ? "#3aa565" : (stop.id === activeId ? "#2f7bff" : "#7b55c9")
-        });
-      });
-    }
-
-    // The "Direct me to" drop-down
-    function rebuildSelect() {
-      targetSelect.replaceChildren();
-      const auto = document.createElement("option");
-      auto.value = "";
-      auto.textContent = "Nearest stop (automatic)";
-      targetSelect.appendChild(auto);
-      stops.forEach(function (stop, index) {
-        const option = document.createElement("option");
-        option.value = stop.id;
-        option.textContent = (index + 1) + ". " + stop.name + (visited.has(stop.id) ? " ✓" : "");
-        option.disabled = visited.has(stop.id);
-        targetSelect.appendChild(option);
-      });
-      targetSelect.value = chosenId || "";
-    }
-
-    /* =====================================================
-       7. MATH: distance and direction
-       ===================================================== */
-    function toRad(deg) { return deg * Math.PI / 180; }
-
-    // Meters between two points (haversine formula)
-    function distanceInMeters(lat1, lon1, lat2, lon2) {
-      const R = 6371000;
-      const dLat = toRad(lat2 - lat1);
-      const dLon = toRad(lon2 - lon1);
-      const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) +
-                Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) *
-                Math.sin(dLon / 2) * Math.sin(dLon / 2);
-      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-    }
-
-    // Compass direction (0–360, 0 = north) from point 1 toward point 2
-    function bearingDegrees(lat1, lon1, lat2, lon2) {
-      const dLon = toRad(lon2 - lon1);
-      const y = Math.sin(dLon) * Math.cos(toRad(lat2));
-      const x = Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) -
-                Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(dLon);
-      return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
-    }
-
-    // Feet when close, miles when farther
-    function formatDistance(meters) {
-      const feet = meters * 3.28084;
-      if (feet < 1000) return Math.round(feet) + " ft";
-      return (meters / 1609.34).toFixed(2) + " mi";
-    }
-
-    // 0–360 degrees → a word the guide can say
-    function directionWord(degrees) {
-      const words = ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"];
-      return words[Math.round(degrees / 45) % 8];
-    }
-
-    /* =====================================================
-       8. PHOTOS (shows "Photo coming soon" if a file is missing)
-       ===================================================== */
-    function makePhoto(stop) {
-      const img = document.createElement("img");
-      img.alt = stop.photoAlt || stop.name;
-      img.addEventListener("error", function () {
-        const box = document.createElement("div");
-        box.className = "photo-missing";
-        box.textContent = "Photo coming soon";
-        img.replaceWith(box);
-      });
-      img.src = stop.photo;
-      return img;
-    }
-
-    /* =====================================================
-       9. WALKING ROUTES (these go around buildings)
-       We ask a routing service for a walking path along real streets,
-       then draw it on the map and turn it into spoken-style directions.
-       ===================================================== */
-
-    // How far a point is from a line segment, in meters
-    function distanceToSegment(lat, lon, a, b) {
-      const kx = 111320 * Math.cos(toRad(lat));   // meters per degree of longitude here
-      const ky = 111320;                          // meters per degree of latitude
-      const ax = (a[1] - lon) * kx, ay = (a[0] - lat) * ky;
-      const bx = (b[1] - lon) * kx, by = (b[0] - lat) * ky;
-      const dx = bx - ax, dy = by - ay;
-      const len2 = dx * dx + dy * dy;
-      let t = len2 ? -(ax * dx + ay * dy) / len2 : 0;
-      t = Math.max(0, Math.min(1, t));
-      const cx = ax + t * dx, cy = ay + t * dy;
-      return Math.sqrt(cx * cx + cy * cy);
-    }
-
-    // Which part of the route are you on? Returns { seg: segment number, dist: meters off the route }
-    function locateOnRoute(lat, lon) {
-      const coords = route.coords;
-      let best = { seg: 0, dist: Infinity };
-      for (let i = 0; i < coords.length - 1; i++) {
-        const d = distanceToSegment(lat, lon, coords[i], coords[i + 1]);
-        if (d < best.dist) best = { seg: i, dist: d };
-      }
-      return best;
-    }
-
-    // Meters left to walk along the route
-    function remainingMeters(seg, lat, lon) {
-      const coords = route.coords;
-      let total = distanceInMeters(lat, lon, coords[seg + 1][0], coords[seg + 1][1]);
-      for (let i = seg + 1; i < coords.length - 1; i++) {
-        total += distanceInMeters(coords[i][0], coords[i][1], coords[i + 1][0], coords[i + 1][1]);
-      }
-      return total;
-    }
-
-    // A spot on the route about 20 m ahead (the compass arrow points at it)
-    function lookaheadPoint(seg, lat, lon) {
-      const coords = route.coords;
-      for (let i = seg + 1; i < coords.length; i++) {
-        if (i === coords.length - 1 || distanceInMeters(lat, lon, coords[i][0], coords[i][1]) >= 20) {
-          return coords[i];
-        }
-      }
-      return coords[coords.length - 1];
-    }
-
-    // Turns the routing service's answer into something simple
-    function buildRoute(result, forId) {
-      const coords = result.geometry.coordinates.map(function (c) { return [c[1], c[0]]; });
-      const steps = [];
-      let from = 0;   // keeps steps in order along the route
-      (result.legs || []).forEach(function (leg) {
-        (leg.steps || []).forEach(function (s) {
-          const loc = s.maneuver.location;
-          let bestIndex = from, bestDist = Infinity;
-          for (let i = from; i < coords.length; i++) {
-            const d = distanceInMeters(coords[i][0], coords[i][1], loc[1], loc[0]);
-            if (d < bestDist) { bestDist = d; bestIndex = i; }
-          }
-          from = bestIndex;
-          steps.push({
-            type: s.maneuver.type || "",
-            modifier: s.maneuver.modifier || "",
-            name: s.name || "",
-            idx: bestIndex            // which point on the route this turn happens at
-          });
-        });
-      });
-      return { forId: forId, coords: coords, steps: steps };
-    }
-
-    // Asks the routing service for a walking route from you to the stop
-    function fetchRoute(target) {
-      if (!lastPosition || routeBusy) return;
-      routeBusy = true;
-      lastRouteTry = Date.now();
-
-      const url = ROUTE_URL +
-        lastPosition.lon + "," + lastPosition.lat + ";" + target.lon + "," + target.lat +
-        "?overview=full&geometries=geojson&steps=true";
-
-      const controller = new AbortController();
-      const timer = setTimeout(function () { controller.abort(); }, 8000);
-
-      fetch(url, { signal: controller.signal })
-        .then(function (response) {
-          if (!response.ok) throw new Error("Routing failed");
-          return response.json();
-        })
-        .then(function (data) {
-          if (!data.routes || !data.routes.length) throw new Error("No route");
-          const built = buildRoute(data.routes[0], target.id);
-          if (built.coords.length < 2) throw new Error("Route too short");
-          route = built;
-          routeFailedFor = null;
-        })
-        .catch(function () {
-          routeFailedFor = target.id;
-          routeFailedAt = Date.now();
-        })
-        .then(function () {
-          clearTimeout(timer);
-          routeBusy = false;
-          guideKey = "";
-          refreshGuidance();
-        });
-    }
-
-    // Decides whether we need a new route (new destination, or you wandered off the old one)
-    function ensureRoute(target) {
-      if (!lastPosition || routeBusy) return;
-      const now = Date.now();
-      if (routeFailedFor === target.id && now - routeFailedAt < 30000) return;   // wait before retrying
-
-      if (!route || route.forId !== target.id) {
-        fetchRoute(target);
-        return;
-      }
-      if (now - lastRouteTry < MIN_SECONDS_BETWEEN_ROUTES * 1000) return;
-      if (locateOnRoute(lastPosition.lat, lastPosition.lon).dist > OFF_ROUTE_METERS) {
-        fetchRoute(target);
-      }
-    }
-
-    // "turn left onto Fulton St", "you'll reach your stop", etc.
-    function turnPhrase(step) {
-      if (step.type === "arrive") return "you'll reach your stop";
-      if (step.type.indexOf("roundabout") !== -1 || step.type === "rotary") return "go around the roundabout";
-      const onto = step.name ? " onto " + step.name : "";
-      if (step.modifier === "uturn") return "make a U-turn";
-      if (!step.modifier || step.modifier === "straight") return "keep going straight" + onto;
-      if (step.type === "fork") return "keep " + step.modifier + (step.name ? " toward " + step.name : "");
-      return "turn " + step.modifier + onto;
-    }
-
-    /* =====================================================
-       10. CHOOSING WHERE TO GO
-       Default: the guide leads you to the NEAREST stop.
-       If you pick a stop on the map, the guide leads you there instead.
-       ===================================================== */
-    function setTarget(id) {
-      chosenId = id;
-      save("artwalk-target", id);
-      guideKey = "";
-      guideLead = id ? "Okay, new plan! " : "Back to the nearest stop! ";
-      rebuildSelect();
-      refreshGuidance();
-    }
-
-    targetSelect.addEventListener("change", function () {
-      setTarget(targetSelect.value || null);
-    });
-
-    // Works out which stop we're guiding you to right now
-    function resolveActive() {
-      if (chosenId) {
-        const chosen = findStop(chosenId);
-        if (chosen && !visited.has(chosenId)) return chosen;
-        chosenId = null;
-        save("artwalk-target", null);
-        rebuildSelect();
-      }
-      if (!lastPosition) return null;
-
-      let nearest = null;
-      let nearestDist = Infinity;
-      stops.forEach(function (stop) {
-        if (visited.has(stop.id)) return;
-        const d = distanceInMeters(lastPosition.lat, lastPosition.lon, stop.lat, stop.lon);
-        if (d < nearestDist) { nearestDist = d; nearest = stop; }
-      });
-      if (!nearest) { autoId = null; return null; }
-
-      // Only switch to a different "nearest" stop if it's clearly closer (stops the guide flip-flopping)
-      const current = (autoId && !visited.has(autoId)) ? findStop(autoId) : null;
-      if (current) {
-        const currentDist = distanceInMeters(lastPosition.lat, lastPosition.lon, current.lat, current.lon);
-        if (nearest.id !== current.id && nearestDist + 30 < currentDist) autoId = nearest.id;
-      } else {
-        autoId = nearest.id;
-      }
-      return findStop(autoId);
-    }
-
-    /* =====================================================
-       11. THE GUIDE TALKS
-       First an introduction, then directions.
-       ===================================================== */
-    function introLines() {
-      const g = AVATAR_CHOICES[currentAvatar];
-      return [
-        "Hi, I'm " + g.guideName + " the " + g.name.toLowerCase() + ", and I'll be your guide today!",
-        "We're exploring historic art in Downtown Brooklyn: memorials, sculptures and surprises tucked into lobbies, plazas and lawns. There are " + stops.length + " stops on our walk.",
-        "I'll point you to the nearest stop first. Want to go somewhere else? Open the Map, tap a stop, and I'll change course. I'll use street directions, so we won't try to walk through buildings.",
-        "When we reach a stop, I'll tell you its story and add it to your Gallery. Ready? Let's walk!"
-      ];
-    }
-
-    function updateGuideName() {
-      const g = AVATAR_CHOICES[currentAvatar];
-      guideName.textContent = g.guideName + " the " + g.name.toLowerCase() + " says:";
-    }
-
-    function renderIntro() {
-      const lines = introLines();
-      const last = (introStep === lines.length - 1);
-      guideBubble.classList.add("intro");
-      updateGuideName();
-      guideText.textContent = lines[introStep];
-      guideSub.textContent = "";
-      guideNext.textContent = last ? "Let's go!" : "Next";
-      guideSkip.style.display = last ? "none" : "";
-    }
-
-    function endIntro() {
-      introStep = -1;
-      save("artwalk-intro-done", true);
-      guideBubble.classList.remove("intro");
-      guideKey = "";
-      guideLead = "Here we go! ";
-      refreshGuidance();
-    }
-
-    function startIntro() {
-      introStep = 0;
-      renderIntro();
-      updateGuideVisibility();
-    }
-
-    guideNext.addEventListener("click", function () {
-      introStep++;
-      if (introStep >= introLines().length) endIntro();
-      else renderIntro();
-    });
-    guideSkip.addEventListener("click", endIntro);
-    replayBtn.addEventListener("click", function () { showScreen(null); startIntro(); });
-
-    // Sets what the guide says. The main message only changes when the key changes
-    // (new stop, or new street/turn), so it isn't re-read every second.
-    function setGuide(key, text, sub) {
-      if (introStep >= 0) { guideKey = ""; return; }   // the intro is still talking
-      updateGuideName();
-      guideSub.textContent = sub;
-      if (key !== guideKey) {
-        guideKey = key;
-        guideText.textContent = guideLead + text;
-        guideLead = "";
-      }
-    }
-
-    // The guide's bubble shows on the camera view, but steps aside for story pop-ups and other screens
-    function updateGuideVisibility() {
-      guideBubble.classList.toggle("visible", !popupOpen && currentScreen === null);
-    }
-
-    /* =====================================================
-       12. REFRESH EVERYTHING THAT DEPENDS ON YOUR POSITION AND DESTINATION
-       (top bar, line on the map, compass arrow, guide's words)
-       ===================================================== */
-    function refreshGuidance() {
-      const target = resolveActive();
-      const newId = target ? target.id : null;
-      if (newId !== activeId) {
-        activeId = newId;
-        updatePinStyles();
-      }
-
-      if (!lastPosition) {
-        distanceText.textContent = "Finding your location…";
-        hintText.textContent = "";
-        setGuide("wait-gps", "I'm waiting for your location. Allow location access and I'll lead the way!", "");
-        return;
-      }
-
-      const lat = lastPosition.lat;
-      const lon = lastPosition.lon;
-
-      // Every stop collected
-      if (!target) {
-        distanceText.textContent = "Walk complete. You've collected every stop!";
-        hintText.textContent = "";
-        routeLine.setLatLngs([]);
-        miniRoute.setLatLngs([]);
-        bearingToNext = null;
-        updateCompass();
-        setGuide("done", "That's every stop! You just walked through a whole neighborhood of hidden history. Thanks for exploring with me!", "");
-        return;
-      }
-
-      ensureRoute(target);
-      hintText.textContent = chosenId
-        ? "Your choice. Open the Map to change it."
-        : "Nearest stop. Open the Map to pick a different one.";
-
-      const haveRoute = route && route.forId === target.id;
-
-      if (haveRoute) {
-        // ---- A real walking route (goes around buildings) ----
-        const where = locateOnRoute(lat, lon);
-        const remaining = remainingMeters(where.seg, lat, lon);
-        const mins = Math.max(1, Math.round(remaining / WALK_METERS_PER_MIN));
-
-        routeLine.setStyle(routeStyle);
-        routeLine.setLatLngs(route.coords);
-        miniRoute.setLatLngs(route.coords);
-
-        const ahead = lookaheadPoint(where.seg, lat, lon);
-        bearingToNext = bearingDegrees(lat, lon, ahead[0], ahead[1]);
-
-        distanceText.textContent = "Next: " + target.name + " · " + formatDistance(remaining) + " · about " + mins + " min walk";
-
-        // The next turn is the first step that comes after where you are on the route
-        const k = route.steps.findIndex(function (s) { return s.idx > where.seg; });
-        let text;
-        if (k < 1) {
-          text = "Your stop is just ahead!";
-        } else {
-          const here = route.steps[k - 1];
-          const street = here.name ? "Follow " + here.name : "Follow the path";
-          text = street + ", then " + turnPhrase(route.steps[k]) + ".";
-        }
-        setGuide(target.id + ":" + k, text, formatDistance(remaining) + " to go · about " + mins + " min");
-      } else {
-        // ---- No route (yet): a straight line as a backup ----
-        const straight = distanceInMeters(lat, lon, target.lat, target.lon);
-        const direct = bearingDegrees(lat, lon, target.lat, target.lon);
-        const failed = routeFailedFor === target.id && Date.now() - routeFailedAt < 30000;
-
-        routeLine.setStyle(fallbackStyle);
-        routeLine.setLatLngs([[lat, lon], [target.lat, target.lon]]);
-        miniRoute.setLatLngs([[lat, lon], [target.lat, target.lon]]);
-        bearingToNext = direct;
-
-        distanceText.textContent = "Next: " + target.name + " · " + formatDistance(straight) + " (straight line)";
-
-        if (failed) {
-          setGuide("line:" + target.id,
-            "I couldn't load street directions, so head " + directionWord(direct) + " toward " + target.name + ". Watch for buildings in the way!",
-            formatDistance(straight) + " as the crow flies");
-        } else {
-          setGuide("wait:" + target.id,
-            "Let me find the best walking route to " + target.name + "…",
-            formatDistance(straight) + " as the crow flies");
-        }
-      }
-      updateCompass();
-    }
-
-    /* =====================================================
-       13. WHEN YOUR LOCATION CHANGES
-       ===================================================== */
-    function updateLocation(lat, lon) {
-      lastPosition = { lat: lat, lon: lon };
-
-      if (!userMarker) {
-        userMarker = L.marker([lat, lon], { icon: userIcon, interactive: false }).addTo(bigMap);
-      } else {
-        userMarker.setLatLng([lat, lon]);
-      }
-      if (!miniUser) {
-        miniUser = L.circleMarker([lat, lon], {
-          radius: 6, color: "#fff", weight: 2, fillColor: "#007aff", fillOpacity: 1
-        }).addTo(miniMap);
-      } else {
-        miniUser.setLatLng([lat, lon]);
-      }
-      miniMap.setView([lat, lon], 16, { animate: false });
-
-      // Standing at any uncollected stop? Show its story (chosen or not).
-      if (!popupOpen) {
-        for (let i = 0; i < stops.length; i++) {
-          const stop = stops[i];
-          if (visited.has(stop.id)) continue;
-          if (distanceInMeters(lat, lon, stop.lat, stop.lon) <= stop.radius) {
-            showPopup(stop);
-            break;
-          }
-        }
-      }
-
-      refreshGuidance();
-    }
-
-    /* =====================================================
-       14. STORY POP-UP
-       ===================================================== */
-    function showPopup(stop) {
-      const number = stops.indexOf(stop) + 1;
-      currentStop = stop;
-
-      bubbleTag.textContent = "Art Nearby · Stop " + number + " of " + stops.length;
-      bubblePhoto.replaceChildren(makePhoto(stop));
-      bubbleTitle.textContent = stop.name;
-      bubbleAddress.textContent = stop.address;
-      bubbleDesc.textContent = stop.story;
-
-      bubble.classList.add("visible");
-      popupOpen = true;
-      updateGuideVisibility();
-
-      // Collect it
-      visited.add(stop.id);
-      save("artwalk-visited", Array.from(visited));
-      if (chosenId === stop.id) {
-        chosenId = null;
-        save("artwalk-target", null);
-      }
-      updatePinStyles();
-      rebuildSelect();
-
-      if (navigator.vibrate) navigator.vibrate(200);   // Android only
-
-      lastFocused = document.activeElement;
-      learnBtn.focus();
-    }
-
-    function dismissPopup() {
-      bubble.classList.remove("visible");
-      popupOpen = false;
-      updateGuideVisibility();
-      if (lastFocused) lastFocused.focus();
-      guideKey = "";
-      guideLead = "Nice find! ";
-      refreshGuidance();
-    }
-
-    continueBtn.addEventListener("click", dismissPopup);
-    learnBtn.addEventListener("click", function () {
-      const stop = currentStop;
-      dismissPopup();
-      openDetail(stop, null);
-    });
-
-    /* =====================================================
-       15. SCREENS (map, gallery, avatar, detail)
-       ===================================================== */
-    function showScreen(name) {        // "map", "gallery", "avatar", "detail" or null (camera)
-      Object.keys(screens).forEach(function (key) {
-        screens[key].classList.toggle("open", key === name);
-      });
-      currentScreen = name;
-      updateGuideVisibility();
-
-      tabs.forEach(function (tab) {
-        if (tab.dataset.screen === name) tab.setAttribute("aria-current", "page");
-        else tab.removeAttribute("aria-current");
-      });
-
-      if (name === "map") {
-        bigMap.invalidateSize();
-        const points = stops.map(function (s) { return [s.lat, s.lon]; });
-        if (userMarker) points.push([userMarker.getLatLng().lat, userMarker.getLatLng().lng]);
-        bigMap.fitBounds(points, { padding: [110, 50] });
-      } else {
-        bigMap.closePopup();
-      }
-      if (name === "gallery") renderGallery();
-
-      if (name) document.getElementById(name + "-back").focus();
-    }
-
-    tabs.forEach(function (tab) {
-      tab.addEventListener("click", function () {
-        const name = tab.dataset.screen;
-        showScreen(currentScreen === name ? null : name);
-      });
-    });
-
-    document.getElementById("map-back").addEventListener("click", function () { showScreen(null); });
-    document.getElementById("gallery-back").addEventListener("click", function () { showScreen(null); });
-    document.getElementById("avatar-back").addEventListener("click", function () { showScreen(null); });
-    document.getElementById("detail-back").addEventListener("click", function () { showScreen(detailReturnTo); });
-
-    document.addEventListener("keydown", function (event) {
-      if (event.key !== "Escape") return;
-      if (currentScreen === "detail") showScreen(detailReturnTo);
-      else if (currentScreen) showScreen(null);
-      else if (popupOpen) dismissPopup();
-    });
-
-    /* =====================================================
-       16. "LEARN MORE" DETAIL PAGE
-       ===================================================== */
-    function openDetail(stop, returnTo) {
-      detailReturnTo = returnTo;
-      detailPhoto.replaceChildren(makePhoto(stop));
-      detailTitle.textContent = stop.name;
-      detailAddress.textContent = stop.address;
-      detailStory.textContent = stop.story;
-
-      detailFacts.replaceChildren();
-      (stop.facts || []).forEach(function (fact) {
-        const item = document.createElement("li");
-        item.textContent = fact;
-        detailFacts.appendChild(item);
-      });
-
-      showScreen("detail");
-    }
-
-    /* =====================================================
-       17. GALLERY
-       ===================================================== */
-    function makeCard(stop, unlocked) {
-      const card = document.createElement(unlocked ? "button" : "div");
-      card.className = "card" + (unlocked ? "" : " locked");
-      if (unlocked) {
-        card.type = "button";
-        card.addEventListener("click", function () { openDetail(stop, "gallery"); });
-      }
-
-      const photo = document.createElement("div");
-      photo.className = "card-photo";
-      if (unlocked) {
-        photo.appendChild(makePhoto(stop));
-      } else {
-        photo.textContent = "🔒";
-        photo.setAttribute("aria-hidden", "true");
-      }
-
-      const title = document.createElement("div");
-      title.className = "card-title";
-      title.textContent = stop.name;
-
-      const address = document.createElement("div");
-      address.className = "card-address";
-      address.textContent = unlocked ? stop.address : "Not found yet";
-
-      card.append(photo, title, address);
-      return card;
-    }
-
-    function renderGallery() {
-      galleryGrid.replaceChildren();
-      const showMine = (galleryMode === "mine");
-      galleryHeading.textContent = showMine ? "Saved Artworks" : "Still to Find";
-
-      let count = 0;
-      stops.forEach(function (stop) {
-        const collected = visited.has(stop.id);
-        if (showMine && collected) { galleryGrid.appendChild(makeCard(stop, true)); count++; }
-        if (!showMine && !collected) { galleryGrid.appendChild(makeCard(stop, false)); count++; }
-      });
-
-      if (count === 0) {
-        const message = document.createElement("p");
-        message.className = "empty-msg";
-        message.textContent = showMine
-          ? "Nothing yet. Walk to a stop to collect your first artwork!"
-          : "You've found every artwork. Nice walk!";
-        galleryGrid.appendChild(message);
-      }
-
-      const total = stops.length;
-      const found = visited.size;
-      journeyText.textContent = "You've collected " + found + " of " + total + " artworks!";
-      journeyFill.style.width = (total ? Math.round(found / total * 100) : 0) + "%";
-
-      segMine.setAttribute("aria-pressed", String(showMine));
-      segExplore.setAttribute("aria-pressed", String(!showMine));
-    }
-
-    segMine.addEventListener("click", function () { galleryMode = "mine"; renderGallery(); });
-    segExplore.addEventListener("click", function () { galleryMode = "explore"; renderGallery(); });
-
-    resetBtn.addEventListener("click", function () {
-      if (!confirm("Start over? This clears your collected artworks.")) return;
-      visited.clear();
-      save("artwalk-visited", []);
-      chosenId = null;
-      save("artwalk-target", null);
-      autoId = null;
-      route = null;
-      guideKey = "";
-      updatePinStyles();
-      rebuildSelect();
-      renderGallery();
-      refreshGuidance();
-    });
-
-    /* =====================================================
-       18. AVATAR (the animal at the bottom center)
-       ===================================================== */
-    function chooseAvatar(index) {
-      const choice = AVATAR_CHOICES[index];
-      currentAvatar = index;
-      save("artwalk-avatar", index);
-
-      avatarFallback.textContent = choice.emoji;
-      avatarFallback.style.display = "none";
-      avatarImg.style.display = "block";
-      avatarImg.alt = "Your guide, " + choice.guideName + " the " + choice.name.toLowerCase();
-      avatarImg.src = choice.file;
-
-      Array.from(avatarList.children).forEach(function (button, i) {
-        button.setAttribute("aria-pressed", String(i === index));
-      });
-
-      // The guide's name changes with the animal
-      if (introStep >= 0) {
-        renderIntro();
-      } else {
-        guideKey = "";
-        updateGuideName();
-        refreshGuidance();
-      }
-    }
-
-    avatarImg.addEventListener("error", function () {
-      avatarImg.style.display = "none";
-      avatarFallback.style.display = "block";
-    });
-
-    AVATAR_CHOICES.forEach(function (choice, index) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "avatar-choice";
-
-      const img = document.createElement("img");
-      img.alt = "";
-      const emoji = document.createElement("span");
-      emoji.className = "emoji";
-      emoji.textContent = choice.emoji;
-      img.addEventListener("error", function () {
-        img.style.display = "none";
-        emoji.style.display = "block";
-      });
-      img.src = choice.file;
-
-      const label = document.createElement("span");
-      label.textContent = choice.guideName + " the " + choice.name;
-
-      button.append(img, emoji, label);
-      button.addEventListener("click", function () { chooseAvatar(index); });
-      avatarList.appendChild(button);
-    });
-
-    /* =====================================================
-       19. DEMO MODE (test at your desk: tap the big map to "teleport")
-       ===================================================== */
-    demoBtn.addEventListener("click", function () {
-      demoMode = !demoMode;
-      demoBtn.setAttribute("aria-pressed", String(demoMode));
-      demoBtn.textContent = "Demo mode: " + (demoMode ? "on (tap map)" : "off");
-    });
-    bigMap.on("click", function (event) {
-      if (demoMode) updateLocation(event.latlng.lat, event.latlng.lng);
-    });
-
-    /* =====================================================
-       20. COMPASS
-       The dial turns so "N" always points north.
-       The purple arrow points the way the guide wants you to walk.
-       ===================================================== */
-    function cardinal(degrees) {
-      const names = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
-      return names[Math.round(degrees / 45) % 8];
-    }
-
-    function updateCompass() {
-      compassDial.style.transform = "rotate(" + (-heading) + "deg)";
-      if (bearingToNext === null) {
-        stopArrow.style.display = "none";
-      } else {
-        stopArrow.style.display = "block";
-        stopArrow.style.transform = "rotate(" + (bearingToNext - heading) + "deg)";
-      }
-    }
-
-    function onOrientation(event) {
-      let degrees = null;
-      if (typeof event.webkitCompassHeading === "number") {
-        degrees = event.webkitCompassHeading;                   // iPhone
-      } else if (event.absolute === true && event.alpha !== null) {
-        degrees = (360 - event.alpha) % 360;                    // Android
-      }
-      if (degrees === null) return;
-      heading = degrees;
-      compassLabel.textContent = "Facing " + cardinal(degrees);
-      updateCompass();
-    }
-
-    let compassStarted = false;
-    function startCompass() {
-      if (compassStarted) return;
-      compassStarted = true;
-      window.addEventListener("deviceorientationabsolute", onOrientation, true);
-      window.addEventListener("deviceorientation", onOrientation, true);
-    }
-
-    // iPhones make you tap to allow motion sensors. Android doesn't.
-    const needsPermission = (typeof DeviceOrientationEvent !== "undefined" &&
-                             typeof DeviceOrientationEvent.requestPermission === "function");
-    if (needsPermission) {
-      compassLabel.textContent = "Tap to start";
-    } else {
-      startCompass();
-    }
-    compassBtn.addEventListener("click", function () {
-      if (!needsPermission) return;
-      DeviceOrientationEvent.requestPermission()
-        .then(function (state) {
-          if (state === "granted") startCompass();
-          else compassLabel.textContent = "Compass blocked";
-        })
-        .catch(function () { compassLabel.textContent = "Compass unavailable"; });
-    });
-
-    /* =====================================================
-       21. CAMERA
-       ===================================================== */
-    function startCamera() {
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
-      navigator.mediaDevices
-        .getUserMedia({ video: { facingMode: "environment" }, audio: false })
-        .then(function (stream) { video.srcObject = stream; })
-        .catch(function () { console.log("Camera not available."); });
-    }
-
-    /* =====================================================
-       22. GPS
-       ===================================================== */
-    function startGPS() {
-      if (!navigator.geolocation) {
-        distanceText.textContent = "No location support. Try Demo mode in the map.";
-        return;
-      }
-      navigator.geolocation.watchPosition(
-        function (position) {
-          if (demoMode) return;
-          updateLocation(position.coords.latitude, position.coords.longitude);
-        },
-        function () {
-          distanceText.textContent = "Location blocked. Allow it in your browser settings.";
-        },
-        { enableHighAccuracy: true, maximumAge: 2000, timeout: 15000 }
-      );
-    }
-
-    /* =====================================================
-       23. GO!
-       ===================================================== */
-    let savedAvatar = loadSaved("artwalk-avatar", 0);
-    if (typeof savedAvatar !== "number" || savedAvatar < 0 || savedAvatar >= AVATAR_CHOICES.length) {
-      savedAvatar = 0;
-    }
-    chooseAvatar(savedAvatar);
-    updatePinStyles();
-    rebuildSelect();
-    updateCompass();
-    if (introStep >= 0) renderIntro();
-    else refreshGuidance();
-    updateGuideVisibility();
-    startCamera();
-    startGPS();
-  </script>
-</body>
-</html>
+<!DOCTYPE html> <!-- Tells the browser this is a modern HTML page. Learn more: https://www.w3schools.com/html/ -->
+<html lang="en"> <!-- Page root; lang helps screen readers pick the right voice -->
+<head> <!-- Settings the browser needs (not shown on screen) -->
+  <meta charset="utf-8" /> <!-- Allows emoji and special characters -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" /> <!-- Makes the page fit a phone screen -->
+  <title>Historic Art Walk</title> <!-- Name shown on the browser tab -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" /> <!-- Loads the Leaflet map styles. Docs: https://leafletjs.com/reference.html -->
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script> <!-- Loads the Leaflet map code -->
+
+  <style> /* CSS = how things look. Learn more: https://www.w3schools.com/css/ */
+    :root { --purple: #7b55c9; --lavender: #b9a2ec; --pale: #f6f2fd; --ink: #1b1530; --green: #3aa565; --blue: #2f7bff; --tab-h: calc(68px + env(safe-area-inset-bottom, 0px)); } /* Colors you can change in one place. https://www.w3schools.com/css/css3_variables.asp */
+    * { box-sizing: border-box; } /* Padding counts inside an element's width */
+    html, body { margin: 0; height: 100%; overflow: hidden; font-family: -apple-system, BlinkMacSystemFont, sans-serif; background: #111; } /* Full-screen page, no scrolling, phone-style font */
+    button { font: inherit; cursor: pointer; min-height: 44px; } /* Buttons are at least 44px tall so they're easy to tap */
+    button:focus-visible, select:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; box-shadow: 0 0 0 5px #fff; } /* Clear outline for keyboard users */
+
+    #camera-feed { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 1; } /* Camera fills the screen behind everything. https://www.w3schools.com/css/css_positioning.asp */
+
+    #top-bar { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); width: 92%; max-width: 460px; z-index: 25; text-align: center; background: rgba(255,255,255,.95); color: var(--ink); padding: 8px 14px; border-radius: 22px; border: 3px solid var(--purple); } /* White pill at top center */
+    #game-title { margin: 0; font-size: 18px; font-weight: 800; color: var(--purple); } /* Game name styling */
+    #distance-text { margin: 2px 0 0; font-size: 14px; font-weight: 600; } /* Distance line styling */
+    #hint-text { margin: 2px 0 0; font-size: 12px; color: #5d5675; } /* Small hint under the distance */
+    #hint-text:empty { display: none; } /* Hide the hint when it has no text */
+
+    #compass-wrap { position: fixed; left: 12px; top: 120px; z-index: 25; text-align: center; } /* Compass sits on the left side */
+    #compass { position: relative; width: 84px; height: 84px; padding: 0; min-height: 0; border-radius: 50%; background: rgba(255,255,255,.95); border: 3px solid var(--purple); } /* Round compass face */
+    #compass-dial { position: absolute; inset: 0; } /* Part that spins so N points north */
+    #stop-arrow { position: absolute; inset: 0; display: none; } /* Arrow layer (hidden until we have a direction) */
+    #stop-arrow::before { content: ""; position: absolute; top: 20px; left: 50%; margin-left: -7px; border-left: 7px solid transparent; border-right: 7px solid transparent; border-bottom: 20px solid var(--purple); } /* Draws a triangle using borders */
+    .c { position: absolute; font-size: 11px; font-weight: 800; color: var(--ink); } /* Shared style for N, E, S, W letters */
+    .c.n { top: 3px; left: 50%; transform: translateX(-50%); color: #d33; } /* North letter: top, red */
+    .c.e { right: 5px; top: 50%; transform: translateY(-50%); } /* East letter: right */
+    .c.s { bottom: 3px; left: 50%; transform: translateX(-50%); } /* South letter: bottom */
+    .c.w { left: 5px; top: 50%; transform: translateY(-50%); } /* West letter: left */
+    #compass-label { display: inline-block; margin-top: 4px; padding: 2px 8px; border-radius: 10px; background: rgba(255,255,255,.95); color: var(--purple); font-size: 11px; font-weight: 700; } /* "Facing NE" text under the compass */
+
+    #map-card { position: fixed; right: 12px; top: 120px; width: 116px; z-index: 25; text-align: center; } /* Little map picture on the right */
+    #mini-map { width: 116px; height: 116px; border-radius: 16px; overflow: hidden; border: 3px solid #fff; box-shadow: 0 6px 16px rgba(0,0,0,.45); pointer-events: none; } /* Small square map; ignores touches */
+    .mini-credit { font-size: 9px; color: #fff; text-shadow: 0 1px 2px #000; margin-top: 2px; } /* Tiny map credit text */
+
+    #guide-bubble { display: none; position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--tab-h) + 122px); width: 92%; max-width: 420px; z-index: 28; background: #fff; color: var(--ink); border: 3px solid var(--ink); border-radius: 22px; padding: 10px 14px 12px; max-height: calc(100vh - var(--tab-h) - 352px); overflow-y: auto; box-shadow: 0 10px 30px rgba(0,0,0,.5); } /* Pigeon's speech bubble, hidden by default */
+    #guide-bubble.visible { display: block; } /* Show the bubble when it has the "visible" class */
+    #guide-bubble::after { content: ""; position: absolute; bottom: -13px; left: 50%; width: 22px; height: 22px; background: #fff; border-right: 3px solid var(--ink); border-bottom: 3px solid var(--ink); transform: translateX(-50%) rotate(45deg); } /* Little tail pointing down at the pigeon */
+    #guide-name { margin: 0 0 2px; font-size: 12px; font-weight: 800; color: var(--purple); } /* "Pidge the pigeon says:" label */
+    #guide-text { margin: 0; font-size: 15px; line-height: 1.35; font-weight: 600; } /* The guide's main message */
+    #guide-sub { margin: 4px 0 0; font-size: 12px; color: #5d5675; } /* Small distance/time line */
+    #guide-sub:empty { display: none; } /* Hide it when empty */
+    .guide-buttons { display: none; gap: 8px; margin-top: 10px; } /* Intro buttons row, hidden by default */
+    #guide-bubble.intro .guide-buttons { display: flex; } /* Show the buttons only during the intro. https://www.w3schools.com/css/css3_flexbox.asp */
+    #guide-next, #guide-skip { flex: 1; border-radius: 22px; font-weight: 700; font-size: 14px; } /* Both intro buttons share width and shape */
+    #guide-next { background: var(--purple); color: #fff; border: none; } /* Filled "Next" button */
+    #guide-skip { background: #fff; color: var(--purple); border: 2px solid var(--purple); } /* Outlined "Skip" button */
+
+    #bubble { display: none; position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--tab-h) + 120px); width: 92%; max-width: 440px; z-index: 30; background: #fff; color: var(--ink); border: 3px solid var(--ink); border-radius: 24px; padding: 12px 14px 14px; max-height: calc(100vh - var(--tab-h) - 210px); overflow-y: auto; box-shadow: 0 10px 30px rgba(0,0,0,.5); } /* Story pop-up shown at each stop */
+    #bubble.visible { display: block; } /* Show it when "visible" is added */
+    #bubble::after { content: ""; position: absolute; bottom: -13px; left: 50%; width: 22px; height: 22px; background: #fff; border-right: 3px solid var(--ink); border-bottom: 3px solid var(--ink); transform: translateX(-50%) rotate(45deg); } /* Speech-bubble tail */
+    .tag { display: inline-block; background: var(--purple); color: #fff; font-size: 12px; font-weight: 700; padding: 3px 10px; border-radius: 12px; margin-bottom: 8px; } /* Purple "Art Nearby" label */
+    .bubble-row { display: flex; gap: 10px; align-items: center; } /* Photo and title side by side */
+    .thumb { flex: 0 0 88px; height: 72px; border: 3px solid var(--ink); border-radius: 12px; overflow: hidden; background: #e6defa; } /* Small photo frame */
+    .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; } /* Photo fills its frame */
+    #bubble-title { margin: 0; font-size: 16px; line-height: 1.2; } /* Artwork name */
+    #bubble-address { font-size: 12px; color: #5d5675; margin-top: 3px; } /* Artwork address */
+    #bubble-desc { margin: 8px 0 6px; font-size: 14px; line-height: 1.4; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; } /* Story preview, cut off after 3 lines */
+    .added { margin: 0 0 8px; font-size: 12px; font-weight: 700; color: var(--green); } /* "Added to your gallery" text */
+    .bubble-buttons { display: flex; gap: 8px; } /* Two buttons side by side */
+    #learn-btn, #continue-btn { flex: 1; border-radius: 22px; font-weight: 700; font-size: 14px; } /* Shared button shape */
+    #learn-btn { background: var(--purple); color: #fff; border: none; } /* Filled "Learn More" */
+    #continue-btn { background: #fff; color: var(--purple); border: 2px solid var(--purple); } /* Outlined "Continue Walk" */
+
+    .photo-missing { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; text-align: center; padding: 6px; background: #e6defa; color: #5b4a8a; font-size: 12px; font-weight: 600; } /* Box shown if a photo file is missing */
+
+    #avatar-wrap { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(var(--tab-h) - 12px); z-index: 55; pointer-events: none; text-align: center; } /* Pigeon at bottom center, ignores touches */
+    #animal-avatar { height: 120px; width: auto; display: block; filter: drop-shadow(0 6px 12px rgba(0,0,0,.55)); animation: hop 1.8s infinite ease-in-out; } /* Pigeon GIF with a shadow and a gentle hop */
+    #avatar-fallback { font-size: 80px; line-height: 1; display: none; } /* Emoji backup, hidden unless the GIF fails */
+    @keyframes hop { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-7px); } } /* Hop up 7px and back. https://www.w3schools.com/css/css3_animations.asp */
+
+    #tab-bar { position: fixed; left: 0; right: 0; bottom: 0; height: var(--tab-h); z-index: 60; background: var(--lavender); border-radius: 22px 22px 0 0; display: flex; justify-content: space-around; align-items: flex-start; padding: 14px 8px env(safe-area-inset-bottom, 0px); } /* Lavender menu bar along the bottom */
+    .tab { background: none; border: none; color: var(--ink); font-size: 12px; font-weight: 700; min-width: 84px; min-height: 48px; border-radius: 16px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; } /* Each menu button: icon above label */
+    .tab-icon { font-size: 20px; line-height: 1; } /* Emoji icon size */
+    .tab[aria-current="page"] { background: rgba(255,255,255,.75); } /* Highlight the open tab */
+
+    .screen { display: none; position: fixed; top: 0; left: 0; right: 0; bottom: var(--tab-h); z-index: 40; background: var(--pale); color: var(--ink); overflow-y: auto; padding: 14px 16px 200px; } /* Full-page screens; extra bottom space so the pigeon never covers text */
+    .screen.open { display: block; } /* Show the screen that has "open" */
+    .back-pill { background: var(--purple); color: #fff; border: none; border-radius: 22px; padding: 0 16px; font-size: 13px; font-weight: 700; } /* Purple back button */
+    .outline-btn { margin-top: 14px; background: none; border: 2px solid var(--purple); color: var(--purple); border-radius: 22px; padding: 0 16px; font-weight: 700; font-size: 13px; } /* Outlined button style */
+    .screen-title { font-size: 22px; margin: 12px 0; } /* Big page headings */
+
+    #map-screen { padding: 0; background: #222; overflow: hidden; } /* Map screen has no padding */
+    #map { position: absolute; inset: 0; } /* Map fills its screen */
+    #map-controls { position: absolute; top: 12px; left: 12px; right: 12px; z-index: 1000; display: flex; gap: 8px; flex-wrap: wrap; justify-content: space-between; align-items: center; } /* Buttons floating over the map */
+    .pill { background: rgba(255,255,255,.95); color: var(--ink); padding: 8px 14px; border-radius: 22px; font-size: 13px; font-weight: 600; border: 2px solid var(--purple); } /* White rounded label */
+    .legend-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; } /* Colored dot in the legend */
+    #demo-btn { background: #fff; color: var(--ink); border: 2px solid var(--ink); padding: 0 14px; border-radius: 22px; font-weight: 600; font-size: 13px; } /* Demo mode button */
+    #demo-btn[aria-pressed="true"] { background: #007aff; color: #fff; border-color: #007aff; } /* Blue when demo mode is on */
+    #target-box { width: 100%; display: flex; gap: 8px; align-items: center; } /* "Direct me to" row */
+    #target-box label { font-weight: 700; white-space: nowrap; } /* Keep the label on one line */
+    #target-select { flex: 1; min-width: 0; min-height: 36px; font-size: 14px; border: 2px solid var(--purple); border-radius: 12px; background: #fff; color: var(--ink); } /* Drop-down of stops */
+
+    .stop-popup { font-size: 13px; line-height: 1.35; } /* Box that opens when you tap a pin */
+    .stop-popup strong { display: block; font-size: 14px; margin-bottom: 2px; } /* Stop name in that box */
+    .go-btn { margin-top: 8px; width: 100%; min-height: 40px; border: none; border-radius: 20px; background: var(--blue); color: #fff; font-weight: 700; font-size: 14px; } /* "Direct me here" button */
+    .go-btn.secondary { background: #fff; color: var(--blue); border: 2px solid var(--blue); } /* Outlined version */
+    .go-btn:disabled { background: #ccc; color: #555; cursor: default; } /* Greyed out when already collected */
+
+    .art-pin { background: var(--purple); color: #fff; border: 2px solid #fff; border-radius: 50%; width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: 12px; box-shadow: 0 3px 8px rgba(0,0,0,.45); } /* Numbered purple map pin */
+    .art-pin.visited { background: var(--green); } /* Green after you collect it */
+    .art-pin.target { box-shadow: 0 0 0 4px var(--blue), 0 3px 8px rgba(0,0,0,.45); } /* Blue ring on the stop you're being guided to */
+    .user-pin { position: relative; width: 24px; height: 24px; } /* Holder for your blue dot */
+    .user-pin-pulse { position: absolute; inset: 0; border-radius: 50%; background: rgba(0,122,255,.35); animation: pulse 1.8s infinite ease-out; } /* Pulsing halo */
+    .user-pin-core { position: absolute; top: 5px; left: 5px; width: 14px; height: 14px; border-radius: 50%; background: #007aff; border: 2.5px solid #fff; } /* Solid blue center */
+    @keyframes pulse { from { transform: scale(.8); opacity: 1; } to { transform: scale(2.1); opacity: 0; } } /* Halo grows and fades */
+
+    .seg { display: flex; background: var(--purple); border-radius: 22px; padding: 4px; margin-bottom: 14px; } /* Two-option toggle bar */
+    .seg button { flex: 1; border: none; background: none; color: #fff; border-radius: 18px; font-size: 13px; font-weight: 700; min-height: 40px; } /* Toggle buttons */
+    .seg button[aria-pressed="true"] { background: #fff; color: var(--purple); } /* Selected toggle is white */
+    #gallery-heading { font-size: 15px; margin: 0 0 8px; } /* "Saved Artworks" heading */
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } /* Two-column card grid. https://www.w3schools.com/css/css_grid.asp */
+    .card { background: #fff; border: 2px solid #e1d8f5; border-radius: 14px; padding: 8px; text-align: left; color: var(--ink); min-height: 0; display: block; width: 100%; } /* Gallery card */
+    .card-photo { height: 100px; border-radius: 10px; overflow: hidden; background: #e6defa; display: flex; align-items: center; justify-content: center; font-size: 28px; } /* Card photo area (lock emoji if locked) */
+    .card-photo img { width: 100%; height: 100%; object-fit: cover; display: block; } /* Photo fills the area */
+    .card-title { font-size: 13px; font-weight: 700; margin-top: 6px; line-height: 1.2; } /* Card title */
+    .card-address { font-size: 11px; color: #5d5675; margin-top: 2px; } /* Card address */
+    .card.locked { opacity: .65; } /* Locked cards look faded */
+    .empty-msg { grid-column: 1 / -1; color: #5d5675; font-size: 14px; } /* Message when a list is empty */
+    .journey { margin-top: 18px; background: #fff; border: 2px solid #e1d8f5; border-radius: 14px; padding: 12px; } /* "Your Art Journey" box */
+    .journey h2 { margin: 0 0 4px; font-size: 14px; } /* Journey heading */
+    .journey p { margin: 0 0 8px; font-size: 14px; } /* Journey text */
+    .bar { height: 10px; background: #e6defa; border-radius: 6px; overflow: hidden; } /* Progress bar track */
+    #journey-fill { height: 100%; width: 0; background: var(--purple); } /* Progress bar fill */
+
+    .meet { text-align: center; } /* Center the "Meet Pidge" page content */
+    .meet img { height: 140px; width: auto; } /* Pigeon picture size on that page */
+    .meet .emoji { font-size: 90px; display: none; } /* Emoji backup, hidden by default */
+
+    .big-photo { margin-top: 12px; height: 220px; border: 3px solid var(--ink); border-radius: 14px; overflow: hidden; background: #e6defa; } /* Large photo on the Learn More page */
+    .big-photo img { width: 100%; height: 100%; object-fit: cover; display: block; } /* Photo fills the frame */
+    .title-chip { display: inline-block; margin: 14px 0 6px; background: var(--purple); color: #fff; font-size: 16px; padding: 8px 16px; border-radius: 22px; } /* Purple title chip */
+    #detail-address { margin: 0 0 10px; font-size: 13px; color: #5d5675; } /* Detail address */
+    #detail-story { font-size: 15px; line-height: 1.5; } /* Detail story text */
+    #detail-facts { font-size: 15px; line-height: 1.5; padding-left: 20px; } /* Bullet facts list */
+
+    @media (prefers-reduced-motion: reduce) { #animal-avatar, .user-pin-pulse { animation: none; } } /* Stops motion for people who turned animations off. https://developer.mozilla.org/en-US/docs/Web/CSS/@media/prefers-reduced-motion */
+  </style> <!-- End of the styles -->
+</head> <!-- End of the head -->
+<body> <!-- Everything people see. Learn more: https://www.w3schools.com/html/html_basic.asp -->
+
+  <video id="camera-feed" autoplay playsinline muted aria-hidden="true"></video> <!-- Live camera; muted and playsinline let phones autoplay it -->
+
+  <div id="top-bar"> <!-- Top center box -->
+    <h1 id="game-title">Historic Art Walk</h1> <!-- Game name -->
+    <p id="distance-text">Finding your location…</p> <!-- Distance to the next stop (JavaScript fills this) -->
+    <p id="hint-text"></p> <!-- Small hint (JavaScript fills this) -->
+  </div> <!-- End of top bar -->
+
+  <div id="compass-wrap"> <!-- Compass holder, left side -->
+    <button id="compass" type="button" aria-label="Compass. The purple arrow points the way to walk."> <!-- Compass button; aria-label is read by screen readers. https://developer.mozilla.org/en-US/docs/Web/Accessibility/ARIA -->
+      <div id="compass-dial" aria-hidden="true"> <!-- Spinning part; hidden from screen readers -->
+        <span class="c n">N</span><span class="c e">E</span><span class="c s">S</span><span class="c w">W</span> <!-- The four direction letters -->
+      </div> <!-- End of dial -->
+      <div id="stop-arrow" aria-hidden="true"></div> <!-- Purple arrow showing which way to walk -->
+    </button> <!-- End of compass button -->
+    <div id="compass-label" role="status">Compass</div> <!-- Text such as "Facing NE" -->
+  </div> <!-- End of compass holder -->
+
+  <div id="map-card"> <!-- Mini map holder, right side -->
+    <div id="mini-map" aria-hidden="true"></div> <!-- Small map picture (decoration only) -->
+    <div class="mini-credit">© OpenStreetMap</div> <!-- Map credit required by OpenStreetMap -->
+  </div> <!-- End of mini map holder -->
+
+  <div id="guide-bubble" role="region" aria-label="Your guide"> <!-- Pigeon's speech bubble -->
+    <p id="guide-name">Your guide says:</p> <!-- Who is talking -->
+    <p id="guide-text" aria-live="polite">Hello!</p> <!-- What the pigeon says; aria-live reads changes aloud -->
+    <p id="guide-sub"></p> <!-- Distance and time line -->
+    <div class="guide-buttons"> <!-- Intro buttons row -->
+      <button id="guide-skip" type="button">Skip intro</button> <!-- Skips the intro -->
+      <button id="guide-next" type="button">Next</button> <!-- Goes to the next intro line -->
+    </div> <!-- End of buttons row -->
+  </div> <!-- End of guide bubble -->
+
+  <div id="bubble" role="dialog" aria-labelledby="bubble-title" aria-describedby="bubble-desc"> <!-- Story pop-up (dialog role tells screen readers it's a pop-up) -->
+    <div class="tag" id="bubble-tag">Art Nearby</div> <!-- Label such as "Stop 2 of 7" -->
+    <div class="bubble-row"> <!-- Photo + title row -->
+      <div class="thumb" id="bubble-photo"></div> <!-- Photo goes here -->
+      <div> <!-- Title holder -->
+        <h2 id="bubble-title">Artwork</h2> <!-- Artwork name -->
+        <div id="bubble-address">Address</div> <!-- Artwork address -->
+      </div> <!-- End of title holder -->
+    </div> <!-- End of row -->
+    <p id="bubble-desc">Story</p> <!-- Story preview -->
+    <p class="added">✓ Added to your gallery</p> <!-- Confirms it was collected -->
+    <div class="bubble-buttons"> <!-- Buttons row -->
+      <button id="learn-btn" type="button">Learn More</button> <!-- Opens the full story page -->
+      <button id="continue-btn" type="button">Continue Walk</button> <!-- Closes the pop-up -->
+    </div> <!-- End of buttons -->
+  </div> <!-- End of story pop-up -->
+
+  <section id="map-screen" class="screen" aria-label="Map"> <!-- Full map screen -->
+    <div id="map" role="application" aria-label="Map of art stops. Tap a stop to be directed to it."></div> <!-- Leaflet draws the big map here -->
+    <div id="map-controls"> <!-- Controls floating on the map -->
+      <button id="map-back" class="back-pill" type="button">← Back to Camera</button> <!-- Closes the map -->
+      <div class="pill"> <!-- Legend box -->
+        <span><i class="legend-dot" style="background:#007aff"></i>You</span>&nbsp; <!-- Blue = you -->
+        <span><i class="legend-dot" style="background:#7b55c9"></i>Stop</span>&nbsp; <!-- Purple = stop -->
+        <span><i class="legend-dot" style="background:#3aa565"></i>Seen</span> <!-- Green = collected -->
+      </div> <!-- End of legend -->
+      <button id="demo-btn" type="button" aria-pressed="false">Demo mode: off</button> <!-- Lets you test at a desk -->
+      <div id="target-box" class="pill"> <!-- "Direct me to" box -->
+        <label for="target-select">Direct me to:</label> <!-- Label linked to the drop-down below -->
+        <select id="target-select"></select> <!-- JavaScript fills the options -->
+      </div> <!-- End of target box -->
+    </div> <!-- End of controls -->
+  </section> <!-- End of map screen -->
+
+  <section id="gallery-screen" class="screen" aria-label="Art gallery"> <!-- Gallery screen -->
+    <button id="gallery-back" class="back-pill" type="button">← Back to Camera</button> <!-- Closes the gallery -->
+    <h1 class="screen-title">Art Gallery</h1> <!-- Page heading -->
+    <div class="seg"> <!-- Toggle bar -->
+      <button id="seg-mine" type="button" aria-pressed="true">My Collection</button> <!-- Shows collected art -->
+      <button id="seg-explore" type="button" aria-pressed="false">Explore More</button> <!-- Shows art still to find -->
+    </div> <!-- End of toggle -->
+    <h2 id="gallery-heading">Saved Artworks</h2> <!-- Changes with the toggle -->
+    <div id="gallery-grid" class="grid"></div> <!-- JavaScript fills the cards -->
+    <div class="journey"> <!-- Progress box -->
+      <h2>🏆 Your Art Journey</h2> <!-- Progress heading -->
+      <p id="journey-text">You've collected 0 artworks!</p> <!-- Count text -->
+      <div class="bar"><div id="journey-fill"></div></div> <!-- Progress bar -->
+    </div> <!-- End of progress box -->
+    <button id="reset-btn" class="outline-btn" type="button">Start Over</button> <!-- Clears your progress -->
+  </section> <!-- End of gallery screen -->
+
+  <section id="avatar-screen" class="screen meet" aria-label="Meet your guide"> <!-- "Meet Pidge" screen -->
+    <button id="avatar-back" class="back-pill" type="button">← Back to Camera</button> <!-- Closes this screen -->
+    <h1 class="screen-title">Meet Pidge</h1> <!-- Page heading -->
+    <img id="meet-img" alt="Pidge, your pigeon guide" /> <!-- Pigeon picture (JavaScript sets the file) -->
+    <div id="meet-emoji" class="emoji" aria-hidden="true">🐦</div> <!-- Emoji backup -->
+    <p>Pidge is your pigeon guide through Downtown Brooklyn's hidden art and history.</p> <!-- Short description -->
+    <button id="replay-intro" class="outline-btn" type="button">Hear the intro again</button> <!-- Replays the intro -->
+  </section> <!-- End of meet screen -->
+
+  <section id="detail-screen" class="screen" aria-label="Artwork details"> <!-- "Learn More" screen -->
+    <button id="detail-back" class="back-pill" type="button">← Back</button> <!-- Goes back -->
+    <div id="detail-photo" class="big-photo"></div> <!-- Big photo goes here -->
+    <h1 id="detail-title" class="title-chip">Artwork</h1> <!-- Artwork name -->
+    <p id="detail-address">Address</p> <!-- Artwork address -->
+    <p id="detail-story">Story</p> <!-- Full story -->
+    <ul id="detail-facts"></ul> <!-- Optional bullet facts -->
+  </section> <!-- End of detail screen -->
+
+  <div id="avatar-wrap"> <!-- Pigeon holder, bottom center -->
+    <img id="animal-avatar" alt="Pidge, your pigeon guide" /> <!-- Pigeon GIF (JavaScript sets the file) -->
+    <div id="avatar-fallback" aria-hidden="true">🐦</div> <!-- Emoji backup if the GIF is missing -->
+  </div> <!-- End of pigeon holder -->
+
+  <nav id="tab-bar" aria-label="Main menu"> <!-- Bottom menu bar (nav = navigation) -->
+    <button class="tab" type="button" data-screen="map"><span class="tab-icon" aria-hidden="true">📍</span>Map</button> <!-- Opens the map -->
+    <button class="tab" type="button" data-screen="gallery"><span class="tab-icon" aria-hidden="true">🖼️</span>Gallery</button> <!-- Opens the gallery -->
+    <button class="tab" type="button" data-screen="avatar"><span class="tab-icon" aria-hidden="true">🐦</span>Avatar</button> <!-- Opens "Meet Pidge" -->
+  </nav> <!-- End of menu bar -->
+
+  <script> /* JavaScript = what the page does. Learn more: https://www.w3schools.com/js/ */
+
+    /* ===== 1. SETTINGS YOU CAN EDIT ===== */
+    const AVATAR_FILE = "pigeon.gif"; // Your pigeon GIF; keep it in the same folder as this page
+    const GUIDE_NAME = "Pidge"; // The pigeon's name (change it if you like)
+    const START_VIEW = [40.6930, -73.9865]; // Where the map starts: [latitude, longitude]
+
+    const ROUTE_URL = "https://routing.openstreetmap.de/routed-foot/route/v1/foot/"; // Free walking-directions service (swap for your own before launch)
+    const WALK_METERS_PER_MIN = 80; // Average walking speed, for time estimates
+    const OFF_ROUTE_METERS = 40; // If you're farther than this from the route, get a new one
+    const MIN_SECONDS_BETWEEN_ROUTES = 8; // Wait at least this long between route requests
+
+    // List of stops. Arrays and objects: https://www.w3schools.com/js/js_arrays.asp
+    const stops = [ // Start of the stops list
+      { // Stop 1
+        id: "1a", // Short unique name for the stop
+        name: "Transit Workers WWII Memorial Wall", // Title shown to players
+        address: "370 Jay St (Lobby)", // Where it is
+        lat: 40.69324, lon: -73.98732, radius: 15, // Position, and how close (in meters) you must be
+        photo: "photos/1a.jpg", // Your photo file
+        photoAlt: "The Transit Workers WWII memorial wall in the lobby of 370 Jay Street", // Photo description for screen readers
+        story: "Originally installed in the lobby of the NYC Board of Transportation headquarters, this memorial honors the transit workers who served and lost their lives during World War II." // The story
+      }, // End of stop 1
+      { // Stop 2
+        id: "1b", // Unique name
+        name: 'Subway "Money Train" Doors & Vaults', // Title
+        address: "Jay St–MetroTech Station (Under 370 Jay St)", // Address
+        lat: 40.69295, lon: -73.98725, radius: 15, // Position and radius
+        photo: "photos/1b.jpg", // Photo file
+        photoAlt: "The old money train vault doors at Jay St–MetroTech station", // Photo description
+        story: "Beneath 370 Jay Street sat the fortified subterranean vault and dedicated track platform where armored subway 'Money Trains' unloaded millions in cash tokens and fares collected across the city." // Story
+      }, // End of stop 2
+      { // Stop 3
+        id: "2a", // Unique name
+        name: '"Public Figures" by Do-Ho Suh', // Title
+        address: "Brooklyn Commons (Central Lawn)", // Address
+        lat: 40.69345, lon: -73.98575, radius: 14, // Position and radius
+        photo: "photos/2a.jpg", // Photo file
+        photoAlt: "Public Figures, a stone pedestal supported by many tiny figures", // Photo description
+        story: "Installed in 1998, Do-Ho Suh inverted traditional public monuments by leaving the top of a massive stone pedestal completely empty—supported from underneath by hundreds of tiny, diverse figures." // Story
+      }, // End of stop 3
+      { // Stop 4
+        id: "2b", // Unique name
+        name: '"Just Two of Us" by Katharina Grosse', // Title
+        address: "Brooklyn Commons (Central Lawn)", // Address
+        lat: 40.69338, lon: -73.98555, radius: 14, // Position and radius
+        photo: "photos/2b.jpg", // Photo file
+        photoAlt: "Neon pink, yellow and green spray-painted fiberglass forms on a lawn", // Photo description
+        story: "From 2013 to 2014, Katharina Grosse transformed this green plaza into an alien landscape with 18 jagged fiberglass forms spray-painted in neon pink, yellow, and green." // Story
+      }, // End of stop 4
+      { // Stop 5
+        id: "2c", // Unique name
+        name: '"The Truth Is I See You" by Hank Willis Thomas', // Title
+        address: "Brooklyn Commons (Walkways & Plaza)", // Address
+        lat: 40.69325, lon: -73.98595, radius: 15, // Position and radius
+        photo: "photos/2c.jpg", // Photo file
+        photoAlt: "Colorful banners with phrases about truth hanging over a plaza walkway", // Photo description
+        story: "Suspended overhead along the walkways and plaza, Hank Willis Thomas's colorful banners featured phrases about truth and perception written in multiple languages spoken across Brooklyn." // Story
+      }, // End of stop 5
+      { // Stop 6
+        id: "2d", // Unique name
+        name: '"Lost Man Creek" by Olafur Eliasson', // Title
+        address: "Brooklyn Commons (East Lawn)", // Address
+        lat: 40.69348, lon: -73.98520, radius: 15, // Position and radius
+        photo: "photos/2d.jpg", // Photo file
+        photoAlt: "A mossy fallen redwood log with a misting system on a lawn", // Photo description
+        story: "Olafur Eliasson brought a slice of Pacific Northwest ecology to Downtown Brooklyn, placing a mossy fallen redwood log complete with a live misting system on the East Lawn." // Story
+      }, // End of stop 6
+      { // Stop 7
+        id: "3", // Unique name
+        name: '"In Every Transition, A Pattern" (MASARY)', // Title
+        address: "422 Fulton St (Former Macy's Windows)", // Address
+        lat: 40.69122, lon: -73.98664, radius: 18, // Position and radius
+        photo: "photos/3.jpg", // Photo file
+        photoAlt: "The MASARY artwork in the former Macy's windows on Fulton Street", // Photo description
+        story: "TODO: write this stop's story. Your upload was cut off here, so add the text you want." // Placeholder story
+      } // End of stop 7 (add a comma here before adding another stop)
+    ]; // End of the stops list. Optional: add  facts: ["Fact one", "Fact two"],  to any stop
+
+    /* ===== 2. GRAB PAGE ELEMENTS. Learn more: https://www.w3schools.com/js/js_htmldom.asp ===== */
+    const video = document.getElementById("camera-feed"); // The camera video
+    const distanceText = document.getElementById("distance-text"); // Top bar distance line
+    const hintText = document.getElementById("hint-text"); // Top bar hint line
+
+    const compassBtn = document.getElementById("compass"); // Compass button
+    const compassDial = document.getElementById("compass-dial"); // Spinning dial
+    const stopArrow = document.getElementById("stop-arrow"); // Direction arrow
+    const compassLabel = document.getElementById("compass-label"); // Text under compass
+
+    const guideBubble = document.getElementById("guide-bubble"); // Pigeon's bubble
+    const guideName = document.getElementById("guide-name"); // "Pidge says:" label
+    const guideText = document.getElementById("guide-text"); // Pigeon's message
+    const guideSub = document.getElementById("guide-sub"); // Distance/time line
+    const guideNext = document.getElementById("guide-next"); // Intro "Next" button
+    const guideSkip = document.getElementById("guide-skip"); // Intro "Skip" button
+
+    const bubble = document.getElementById("bubble"); // Story pop-up
+    const bubbleTag = document.getElementById("bubble-tag"); // Pop-up label
+    const bubblePhoto = document.getElementById("bubble-photo"); // Pop-up photo frame
+    const bubbleTitle = document.getElementById("bubble-title"); // Pop-up title
+    const bubbleAddress = document.getElementById("bubble-address"); // Pop-up address
+    const bubbleDesc = document.getElementById("bubble-desc"); // Pop-up story
+    const learnBtn = document.getElementById("learn-btn"); // "Learn More" button
+    const continueBtn = document.getElementById("continue-btn"); // "Continue Walk" button
+
+    const avatarImg = document.getElementById("animal-avatar"); // Pigeon GIF at the bottom
+    const avatarFallback = document.getElementById("avatar-fallback"); // Emoji backup
+    const meetImg = document.getElementById("meet-img"); // Pigeon picture on "Meet Pidge" page
+    const meetEmoji = document.getElementById("meet-emoji"); // Emoji backup on that page
+    const replayBtn = document.getElementById("replay-intro"); // "Hear the intro again" button
+
+    const galleryGrid = document.getElementById("gallery-grid"); // Gallery cards area
+    const galleryHeading = document.getElementById("gallery-heading"); // Gallery heading
+    const journeyText = document.getElementById("journey-text"); // Progress text
+    const journeyFill = document.getElementById("journey-fill"); // Progress bar fill
+    const segMine = document.getElementById("seg-mine"); // "My Collection" toggle
+    const segExplore = document.getElementById("seg-explore"); // "Explore More" toggle
+    const resetBtn = document.getElementById("reset-btn"); // "Start Over" button
+
+    const detailPhoto = document.getElementById("detail-photo"); // Big photo frame
+    const detailTitle = document.getElementById("detail-title"); // Detail title
+    const detailAddress = document.getElementById("detail-address"); // Detail address
+    const detailStory = document.getElementById("detail-story"); // Detail story
+    const detailFacts = document.getElementById("detail-facts"); // Detail bullet list
+
+    const targetSelect = document.getElementById("target-select"); // "Direct me to" drop-down
+    const demoBtn = document.getElementById("demo-btn"); // Demo mode button
+    const tabs = document.querySelectorAll(".tab"); // All three menu buttons
+
+    const screens = { // Lookup of every full screen by name
+      map: document.getElementById("map-screen"), // Map screen
+      gallery: document.getElementById("gallery-screen"), // Gallery screen
+      avatar: document.getElementById("avatar-screen"), // Meet Pidge screen
+      detail: document.getElementById("detail-screen") // Detail screen
+    }; // End of lookup
+
+    /* ===== 3. SAVING PROGRESS. Learn more: https://www.w3schools.com/html/html5_webstorage.asp ===== */
+    function loadSaved(key, fallback) { // Reads a saved value from the phone
+      try { // Try, because storage can be blocked
+        const text = localStorage.getItem(key); // Get the saved text
+        return text ? JSON.parse(text) : fallback; // Turn it back into a value, or use the fallback
+      } catch (error) { return fallback; } // If anything fails, use the fallback
+    } // End of loadSaved
+    function save(key, value) { // Writes a value to the phone
+      try { localStorage.setItem(key, JSON.stringify(value)); } catch (error) { /* ignore */ } // Save as text; ignore errors
+    } // End of save
+
+    /* ===== 4. THINGS THE APP REMEMBERS. Learn more: https://www.w3schools.com/js/js_variables.asp ===== */
+    const visited = new Set(loadSaved("artwalk-visited", [])); // Ids of collected stops
+    let chosenId = loadSaved("artwalk-target", null); // Stop the player picked (or null)
+    let autoId = null; // Nearest stop picked automatically
+    let activeId = null; // The stop being used right now
+
+    let route = null; // The loaded walking route
+    let routeBusy = false; // True while waiting for the routing service
+    let lastRouteTry = 0; // When we last asked for a route
+    let routeFailedFor = null; // Stop id whose route failed to load
+    let routeFailedAt = 0; // When that failure happened
+
+    let popupOpen = false; // Is the story pop-up showing?
+    let currentStop = null; // Stop shown in the pop-up
+    let currentScreen = null; // Open screen name, or null for the camera view
+    let detailReturnTo = null; // Where the detail page's Back button goes
+    let galleryMode = "mine"; // "mine" or "explore"
+    let demoMode = false; // Is demo mode on?
+    let userMarker = null; // Blue dot on the big map
+    let miniUser = null; // Blue dot on the mini map
+    let lastPosition = null; // Your latest location
+    let lastFocused = null; // Button to refocus after closing a pop-up
+    let heading = 0; // Direction the phone faces (0 = north)
+    let bearingToNext = null; // Direction to walk (0 = north)
+
+    let introStep = loadSaved("artwalk-intro-done", false) ? -1 : 0; // -1 means the intro is already finished
+    let guideKey = ""; // Changes when the pigeon has something new to say
+    let guideLead = ""; // Short cheer added to the next message
+
+    if (chosenId !== null && (!stops.some(function (s) { return s.id === chosenId; }) || visited.has(chosenId))) { // If the saved choice is gone or already collected...
+      chosenId = null; // ...forget it
+      save("artwalk-target", null); // ...and save that
+    } // End of check
+
+    function findStop(id) { // Finds a stop by its id
+      return stops.find(function (s) { return s.id === id; }) || null; // Return the match, or null
+    } // End of findStop
+
+    /* ===== 5. THE BIG MAP. Docs: https://leafletjs.com/reference.html ===== */
+    const bigMap = L.map("map", { zoomControl: false }).setView(START_VIEW, 16); // Create the big map
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { // Add the street map pictures
+      maxZoom: 19, // Furthest zoom-in
+      attribution: "© OpenStreetMap contributors" // Required credit
+    }).addTo(bigMap); // Put them on the map
+
+    function buildStopPopup(stop) { // Builds the box shown when you tap a pin
+      const box = document.createElement("div"); // New container
+      box.className = "stop-popup"; // Give it its style
+
+      const title = document.createElement("strong"); // Bold stop name
+      title.textContent = stop.name; // Set the text
+      const address = document.createElement("div"); // Address line
+      address.textContent = stop.address; // Set the text
+
+      const button = document.createElement("button"); // The action button
+      button.type = "button"; // Plain button
+      button.className = "go-btn"; // Give it its style
+
+      if (visited.has(stop.id)) { // Already collected?
+        button.textContent = "✓ Already collected"; // Say so
+        button.disabled = true; // Can't be pressed
+      } else if (chosenId === stop.id) { // Already the chosen stop?
+        button.textContent = "Back to nearest stop (automatic)"; // Offer to undo
+        button.classList.add("secondary"); // Outlined look
+        button.addEventListener("click", function () { setTarget(null); bigMap.closePopup(); }); // Clear choice, close box
+      } else { // Otherwise...
+        button.textContent = "Direct me here"; // Offer to guide here
+        button.addEventListener("click", function () { setTarget(stop.id); bigMap.closePopup(); }); // Choose it, close box
+      } // End of checks
+
+      box.append(title, address, button); // Put the pieces in the box
+      return box; // Hand the box back
+    } // End of buildStopPopup
+
+    stops.forEach(function (stop, index) { // Loop over every stop. https://www.w3schools.com/js/js_loop_for.asp
+      const icon = L.divIcon({ // Make a custom numbered pin
+        className: "", // No default styling
+        html: '<div class="art-pin" id="pin-' + stop.id + '">' + (index + 1) + "</div>", // The pin's HTML
+        iconSize: [28, 28], iconAnchor: [14, 14] // Size and center point
+      }); // End of icon
+      const marker = L.marker([stop.lat, stop.lon], { // Place the pin on the map
+        icon: icon, // Use our icon
+        title: stop.name, // Tooltip and screen reader name
+        alt: "Stop " + (index + 1) + ": " + stop.name // Description for screen readers
+      }).addTo(bigMap); // Add it to the big map
+      marker.bindPopup(function () { return buildStopPopup(stop); }); // Open our box when tapped
+    }); // End of loop
+
+    const routeStyle = { color: "#2f7bff", weight: 6, opacity: 0.9, dashArray: null }; // Solid line = real walking route
+    const fallbackStyle = { color: "#2f7bff", weight: 4, opacity: 0.8, dashArray: "8 8" }; // Dashed line = straight-line backup
+    const routeLine = L.polyline([], routeStyle).addTo(bigMap); // The line on the big map (starts empty)
+
+    const userIcon = L.divIcon({ // Your blue pulsing dot
+      className: "", // No default styling
+      html: '<div class="user-pin"><div class="user-pin-pulse"></div><div class="user-pin-core"></div></div>', // Dot HTML
+      iconSize: [24, 24], iconAnchor: [12, 12] // Size and center point
+    }); // End of userIcon
+
+    /* ===== 6. THE MINI MAP (a picture only) ===== */
+    const miniMap = L.map("mini-map", { // Create the small map
+      zoomControl: false, attributionControl: false, // No buttons or credit box (credit is under it)
+      dragging: false, touchZoom: false, scrollWheelZoom: false, // Can't move or zoom it
+      doubleClickZoom: false, boxZoom: false, keyboard: false // Switch off the remaining controls
+    }).setView(START_VIEW, 16); // Start centered on Downtown Brooklyn
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19 }).addTo(miniMap); // Same street map pictures
+
+    const miniRoute = L.polyline([], { color: "#2f7bff", weight: 4 }).addTo(miniMap); // Route line on the mini map
+
+    const miniStops = {}; // Lookup of stop dots on the mini map
+    stops.forEach(function (stop) { // For each stop...
+      miniStops[stop.id] = L.circleMarker([stop.lat, stop.lon], { // ...add a small dot
+        radius: 5, color: "#fff", weight: 1.5, fillColor: "#7b55c9", fillOpacity: 1 // Dot look
+      }).addTo(miniMap); // Put it on the mini map
+    }); // End of loop
+    miniMap.fitBounds(stops.map(function (s) { return [s.lat, s.lon]; }), { padding: [8, 8] }); // Zoom to fit all stops
+
+    function updatePinStyles() { // Recolors pins: green = collected, blue ring = guided-to
+      stops.forEach(function (stop) { // For each stop...
+        const seen = visited.has(stop.id); // ...is it collected?
+        const pin = document.getElementById("pin-" + stop.id); // ...find its pin
+        if (pin) { // If the pin exists...
+          pin.classList.toggle("visited", seen); // ...green if collected
+          pin.classList.toggle("target", stop.id === activeId); // ...blue ring if it's the active stop
+        } // End of if
+        miniStops[stop.id].setStyle({ fillColor: seen ? "#3aa565" : (stop.id === activeId ? "#2f7bff" : "#7b55c9") }); // Same colors on the mini map
+      }); // End of loop
+    } // End of updatePinStyles
+
+    function rebuildSelect() { // Rebuilds the "Direct me to" drop-down
+      targetSelect.replaceChildren(); // Empty it first
+      const auto = document.createElement("option"); // The automatic option
+      auto.value = ""; // Empty value means "automatic"
+      auto.textContent = "Nearest stop (automatic)"; // Its label
+      targetSelect.appendChild(auto); // Add it
+      stops.forEach(function (stop, index) { // For each stop...
+        const option = document.createElement("option"); // ...make an option
+        option.value = stop.id; // ...its value is the stop id
+        option.textContent = (index + 1) + ". " + stop.name + (visited.has(stop.id) ? " ✓" : ""); // ...label, with a check if collected
+        option.disabled = visited.has(stop.id); // ...can't pick collected stops
+        targetSelect.appendChild(option); // ...add it
+      }); // End of loop
+      targetSelect.value = chosenId || ""; // Select the current choice
+    } // End of rebuildSelect
+
+    /* ===== 7. MATH: distance and direction. Learn more: https://www.w3schools.com/js/js_math.asp ===== */
+    function toRad(deg) { return deg * Math.PI / 180; } // Degrees to radians
+
+    function distanceInMeters(lat1, lon1, lat2, lon2) { // Meters between two points (haversine formula)
+      const R = 6371000; // Earth's radius in meters
+      const dLat = toRad(lat2 - lat1); // Difference in latitude
+      const dLon = toRad(lon2 - lon1); // Difference in longitude
+      const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) + // Part 1 of the formula
+                Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * // Part 2
+                Math.sin(dLon / 2) * Math.sin(dLon / 2); // Part 3
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)); // Final distance
+    } // End of distanceInMeters
+
+    function bearingDegrees(lat1, lon1, lat2, lon2) { // Compass direction from point 1 to point 2
+      const dLon = toRad(lon2 - lon1); // Longitude difference
+      const y = Math.sin(dLon) * Math.cos(toRad(lat2)); // East-west part
+      const x = Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) - // North-south part, step 1
+                Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(dLon); // North-south part, step 2
+      return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360; // Convert to 0–360 degrees
+    } // End of bearingDegrees
+
+    function formatDistance(meters) { // Turns meters into friendly text
+      const feet = meters * 3.28084; // Meters to feet
+      if (feet < 1000) return Math.round(feet) + " ft"; // Short distances in feet
+      return (meters / 1609.34).toFixed(2) + " mi"; // Longer ones in miles
+    } // End of formatDistance
+
+    function directionWord(degrees) { // Degrees to a word the pigeon can say
+      const words = ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"]; // The 8 directions
+      return words[Math.round(degrees / 45) % 8]; // Pick the closest one
+    } // End of directionWord
+
+    /* ===== 8. PHOTOS (shows "Photo coming soon" if a file is missing) ===== */
+    function makePhoto(stop) { // Makes an <img> for a stop
+      const img = document.createElement("img"); // New image element
+      img.alt = stop.photoAlt || stop.name; // Description for screen readers
+      img.addEventListener("error", function () { // If the file can't load...
+        const box = document.createElement("div"); // ...make a message box
+        box.className = "photo-missing"; // ...style it
+        box.textContent = "Photo coming soon"; // ...set its text
+        img.replaceWith(box); // ...swap it in
+      }); // End of error handler
+      img.src = stop.photo; // Start loading the photo
+      return img; // Hand it back
+    } // End of makePhoto
+
+    /* ===== 9. WALKING ROUTES (around buildings). Learn more: https://www.w3schools.com/js/js_api_fetch.asp ===== */
+    function distanceToSegment(lat, lon, a, b) { // Meters from a point to a line segment
+      const kx = 111320 * Math.cos(toRad(lat)); // Meters per degree of longitude here
+      const ky = 111320; // Meters per degree of latitude
+      const ax = (a[1] - lon) * kx, ay = (a[0] - lat) * ky; // Segment start, in meters from you
+      const bx = (b[1] - lon) * kx, by = (b[0] - lat) * ky; // Segment end, in meters from you
+      const dx = bx - ax, dy = by - ay; // Segment direction
+      const len2 = dx * dx + dy * dy; // Segment length squared
+      let t = len2 ? -(ax * dx + ay * dy) / len2 : 0; // How far along the segment is closest
+      t = Math.max(0, Math.min(1, t)); // Keep it within the segment
+      const cx = ax + t * dx, cy = ay + t * dy; // Closest point on the segment
+      return Math.sqrt(cx * cx + cy * cy); // Distance to that point
+    } // End of distanceToSegment
+
+    function locateOnRoute(lat, lon) { // Finds which part of the route you're on
+      const coords = route.coords; // The route's points
+      let best = { seg: 0, dist: Infinity }; // Best match so far
+      for (let i = 0; i < coords.length - 1; i++) { // Check each segment
+        const d = distanceToSegment(lat, lon, coords[i], coords[i + 1]); // Distance to this segment
+        if (d < best.dist) best = { seg: i, dist: d }; // Keep it if closer
+      } // End of loop
+      return best; // Segment number and distance off route
+    } // End of locateOnRoute
+
+    function remainingMeters(seg, lat, lon) { // Meters left to walk along the route
+      const coords = route.coords; // The route's points
+      let total = distanceInMeters(lat, lon, coords[seg + 1][0], coords[seg + 1][1]); // You to the end of your segment
+      for (let i = seg + 1; i < coords.length - 1; i++) { // Add every later segment
+        total += distanceInMeters(coords[i][0], coords[i][1], coords[i + 1][0], coords[i + 1][1]); // Length of this segment
+      } // End of loop
+      return total; // Total meters left
+    } // End of remainingMeters
+
+    function lookaheadPoint(seg, lat, lon) { // A spot about 20 m ahead on the route
+      const coords = route.coords; // The route's points
+      for (let i = seg + 1; i < coords.length; i++) { // Look at points ahead of you
+        if (i === coords.length - 1 || distanceInMeters(lat, lon, coords[i][0], coords[i][1]) >= 20) { // Far enough, or the last point?
+          return coords[i]; // Use it
+        } // End of if
+      } // End of loop
+      return coords[coords.length - 1]; // Fallback: the destination
+    } // End of lookaheadPoint
+
+    function buildRoute(result, forId) { // Turns the service's answer into our own simple route
+      const coords = result.geometry.coordinates.map(function (c) { return [c[1], c[0]]; }); // Swap to [lat, lon] order
+      const steps = []; // Turn-by-turn steps
+      let from = 0; // Keeps steps in order along the route
+      (result.legs || []).forEach(function (leg) { // For each leg of the trip...
+        (leg.steps || []).forEach(function (s) { // ...and each step in it...
+          const loc = s.maneuver.location; // ...where the turn happens
+          let bestIndex = from, bestDist = Infinity; // Find the closest route point
+          for (let i = from; i < coords.length; i++) { // Check points from here on
+            const d = distanceInMeters(coords[i][0], coords[i][1], loc[1], loc[0]); // Distance to the turn
+            if (d < bestDist) { bestDist = d; bestIndex = i; } // Keep the closest
+          } // End of loop
+          from = bestIndex; // Next step must come after this one
+          steps.push({ type: s.maneuver.type || "", modifier: s.maneuver.modifier || "", name: s.name || "", idx: bestIndex }); // Save the step
+        }); // End of steps loop
+      }); // End of legs loop
+      return { forId: forId, coords: coords, steps: steps }; // The finished route
+    } // End of buildRoute
+
+    function fetchRoute(target) { // Asks the routing service for a walking route
+      if (!lastPosition || routeBusy) return; // Need a location, and only one request at a time
+      routeBusy = true; // Mark busy
+      lastRouteTry = Date.now(); // Remember when we asked
+
+      const url = ROUTE_URL + // Start of the web address
+        lastPosition.lon + "," + lastPosition.lat + ";" + target.lon + "," + target.lat + // From you to the stop
+        "?overview=full&geometries=geojson&steps=true"; // Ask for full line and turn steps
+
+      const controller = new AbortController(); // Lets us cancel a slow request
+      const timer = setTimeout(function () { controller.abort(); }, 8000); // Cancel after 8 seconds
+
+      fetch(url, { signal: controller.signal }) // Send the request
+        .then(function (response) { // When a reply arrives...
+          if (!response.ok) throw new Error("Routing failed"); // ...treat errors as failures
+          return response.json(); // ...read the data
+        }) // End of reply step
+        .then(function (data) { // With the data...
+          if (!data.routes || !data.routes.length) throw new Error("No route"); // ...need at least one route
+          const built = buildRoute(data.routes[0], target.id); // ...convert it
+          if (built.coords.length < 2) throw new Error("Route too short"); // ...need a real line
+          route = built; // ...store it
+          routeFailedFor = null; // ...clear any old failure
+        }) // End of data step
+        .catch(function () { // If anything failed...
+          routeFailedFor = target.id; // ...remember which stop failed
+          routeFailedAt = Date.now(); // ...and when
+        }) // End of catch
+        .then(function () { // Either way, finish up
+          clearTimeout(timer); // Stop the cancel timer
+          routeBusy = false; // No longer busy
+          guideKey = ""; // Let the pigeon speak again
+          refreshGuidance(); // Update everything
+        }); // End of fetch chain
+    } // End of fetchRoute
+
+    function ensureRoute(target) { // Decides if we need a new route
+      if (!lastPosition || routeBusy) return; // Need location, and not already busy
+      const now = Date.now(); // Current time
+      if (routeFailedFor === target.id && now - routeFailedAt < 30000) return; // After a failure, wait 30 seconds
+      if (!route || route.forId !== target.id) { fetchRoute(target); return; } // New destination: get a route
+      if (now - lastRouteTry < MIN_SECONDS_BETWEEN_ROUTES * 1000) return; // Don't ask too often
+      if (locateOnRoute(lastPosition.lat, lastPosition.lon).dist > OFF_ROUTE_METERS) fetchRoute(target); // Wandered off? Get a new route
+    } // End of ensureRoute
+
+    function turnPhrase(step) { // Turns a step into words like "turn left onto Fulton St"
+      if (step.type === "arrive") return "you'll reach your stop"; // Final step
+      if (step.type.indexOf("roundabout") !== -1 || step.type === "rotary") return "go around the roundabout"; // Roundabouts
+      const onto = step.name ? " onto " + step.name : ""; // Street name, if any
+      if (step.modifier === "uturn") return "make a U-turn"; // U-turn
+      if (!step.modifier || step.modifier === "straight") return "keep going straight" + onto; // Straight
+      if (step.type === "fork") return "keep " + step.modifier + (step.name ? " toward " + step.name : ""); // Forks in the road
+      return "turn " + step.modifier + onto; // Normal turns
+    } // End of turnPhrase
+
+    /* ===== 10. CHOOSING WHERE TO GO (default = nearest stop) ===== */
+    function setTarget(id) { // Player picks a stop (or null for automatic)
+      chosenId = id; // Remember the choice
+      save("artwalk-target", id); // Save it
+      guideKey = ""; // Let the pigeon speak
+      guideLead = id ? "Okay, new plan! " : "Back to the nearest stop! "; // Short reaction
+      rebuildSelect(); // Update the drop-down
+      refreshGuidance(); // Update everything
+    } // End of setTarget
+
+    targetSelect.addEventListener("change", function () { setTarget(targetSelect.value || null); }); // Drop-down changed. Events: https://www.w3schools.com/js/js_events.asp
+
+    function resolveActive() { // Works out which stop we're guiding to right now
+      if (chosenId) { // Did the player pick one?
+        const chosen = findStop(chosenId); // Look it up
+        if (chosen && !visited.has(chosenId)) return chosen; // Use it if still valid
+        chosenId = null; // Otherwise forget it
+        save("artwalk-target", null); // Save that
+        rebuildSelect(); // Refresh the drop-down
+      } // End of if
+      if (!lastPosition) return null; // Can't pick "nearest" without a location
+
+      let nearest = null; // Closest stop so far
+      let nearestDist = Infinity; // Its distance
+      stops.forEach(function (stop) { // Check every stop
+        if (visited.has(stop.id)) return; // Skip collected ones
+        const d = distanceInMeters(lastPosition.lat, lastPosition.lon, stop.lat, stop.lon); // Distance to it
+        if (d < nearestDist) { nearestDist = d; nearest = stop; } // Keep the closest
+      }); // End of loop
+      if (!nearest) { autoId = null; return null; } // Nothing left to visit
+
+      const current = (autoId && !visited.has(autoId)) ? findStop(autoId) : null; // The current automatic stop
+      if (current) { // If we already have one...
+        const currentDist = distanceInMeters(lastPosition.lat, lastPosition.lon, current.lat, current.lon); // ...its distance
+        if (nearest.id !== current.id && nearestDist + 30 < currentDist) autoId = nearest.id; // ...switch only if clearly closer
+      } else { // Otherwise...
+        autoId = nearest.id; // ...use the nearest
+      } // End of if
+      return findStop(autoId); // Return the active stop
+    } // End of resolveActive
+
+    /* ===== 11. THE PIGEON TALKS ===== */
+    function introLines() { // The introduction, one line per bubble
+      return [ // List of lines
+        "Hi, I'm " + GUIDE_NAME + " the pigeon, and I'll be your guide today!", // Line 1: say hello
+        "We're exploring historic art in Downtown Brooklyn: memorials, sculptures and surprises tucked into lobbies, plazas and lawns. There are " + stops.length + " stops on our walk.", // Line 2: the experience
+        "I'll point you to the nearest stop first. Want to go somewhere else? Open the Map, tap a stop, and I'll change course. I'll use street directions, so we won't try to walk through buildings.", // Line 3: how directions work
+        "When we reach a stop, I'll tell you its story and add it to your Gallery. Ready? Let's walk!" // Line 4: what happens at stops
+      ]; // End of list
+    } // End of introLines
+
+    function updateGuideName() { guideName.textContent = GUIDE_NAME + " the pigeon says:"; } // Sets the "who is talking" label
+
+    function renderIntro() { // Shows the current intro line
+      const lines = introLines(); // Get the lines
+      const last = (introStep === lines.length - 1); // Is this the final line?
+      guideBubble.classList.add("intro"); // Show the intro buttons
+      updateGuideName(); // Set the label
+      guideText.textContent = lines[introStep]; // Show the line
+      guideSub.textContent = ""; // No sub text during the intro
+      guideNext.textContent = last ? "Let's go!" : "Next"; // Last button says "Let's go!"
+      guideSkip.style.display = last ? "none" : ""; // Hide "Skip" on the last line
+    } // End of renderIntro
+
+    function endIntro() { // Finishes the intro
+      introStep = -1; // Mark it finished
+      save("artwalk-intro-done", true); // Remember that
+      guideBubble.classList.remove("intro"); // Hide the intro buttons
+      guideKey = ""; // Let the pigeon speak
+      guideLead = "Here we go! "; // Short cheer
+      refreshGuidance(); // Show the first direction
+    } // End of endIntro
+
+    function startIntro() { // Starts (or replays) the intro
+      introStep = 0; // Back to line 1
+      renderIntro(); // Show it
+      updateGuideVisibility(); // Make sure the bubble is visible
+    } // End of startIntro
+
+    guideNext.addEventListener("click", function () { // "Next" pressed
+      introStep++; // Move to the next line
+      if (introStep >= introLines().length) endIntro(); else renderIntro(); // Finish after the last line
+    }); // End of handler
+    guideSkip.addEventListener("click", endIntro); // "Skip intro" pressed
+    replayBtn.addEventListener("click", function () { showScreen(null); startIntro(); }); // Replay: back to camera, restart intro
+
+    function setGuide(key, text, sub) { // Sets what the pigeon says (only re-announces when the key changes)
+      if (introStep >= 0) { guideKey = ""; return; } // The intro is still talking
+      updateGuideName(); // Set the label
+      guideSub.textContent = sub; // Update the small line
+      if (key !== guideKey) { // Is there something new to say?
+        guideKey = key; // Remember it
+        guideText.textContent = guideLead + text; // Say it, with any cheer in front
+        guideLead = ""; // Use the cheer only once
+      } // End of if
+    } // End of setGuide
+
+    function updateGuideVisibility() { guideBubble.classList.toggle("visible", !popupOpen && currentScreen === null); } // Show the bubble only on the camera view with no pop-up
+
+    /* ===== 12. UPDATE EVERYTHING THAT DEPENDS ON POSITION AND DESTINATION ===== */
+    function refreshGuidance() { // Updates top bar, map line, compass and pigeon
+      const target = resolveActive(); // Which stop are we heading to?
+      const newId = target ? target.id : null; // Its id (or null)
+      if (newId !== activeId) { activeId = newId; updatePinStyles(); } // If it changed, recolor pins
+
+      if (!lastPosition) { // No location yet?
+        distanceText.textContent = "Finding your location…"; // Say so
+        hintText.textContent = ""; // No hint
+        setGuide("wait-gps", "I'm waiting for your location. Allow location access and I'll lead the way!", ""); // Pigeon asks for permission
+        return; // Nothing more to do
+      } // End of if
+
+      const lat = lastPosition.lat; // Your latitude
+      const lon = lastPosition.lon; // Your longitude
+
+      if (!target) { // Every stop collected?
+        distanceText.textContent = "Walk complete. You've collected every stop!"; // Celebrate
+        hintText.textContent = ""; // No hint
+        routeLine.setLatLngs([]); // Clear the big map line
+        miniRoute.setLatLngs([]); // Clear the mini map line
+        bearingToNext = null; // No arrow
+        updateCompass(); // Refresh the compass
+        setGuide("done", "That's every stop! You just walked through a whole neighborhood of hidden history. Thanks for exploring with me!", ""); // Pigeon says goodbye
+        return; // Done
+      } // End of if
+
+      ensureRoute(target); // Make sure we have a walking route
+      hintText.textContent = chosenId ? "Your choice. Open the Map to change it." : "Nearest stop. Open the Map to pick a different one."; // Explain how the destination was picked
+
+      const haveRoute = route && route.forId === target.id; // Do we have a route for this stop?
+
+      if (haveRoute) { // YES: use the real walking route
+        const where = locateOnRoute(lat, lon); // Where you are on it
+        const remaining = remainingMeters(where.seg, lat, lon); // Meters left
+        const mins = Math.max(1, Math.round(remaining / WALK_METERS_PER_MIN)); // Minutes left (at least 1)
+
+        routeLine.setStyle(routeStyle); // Solid line style
+        routeLine.setLatLngs(route.coords); // Draw the route on the big map
+        miniRoute.setLatLngs(route.coords); // Draw it on the mini map
+
+        const ahead = lookaheadPoint(where.seg, lat, lon); // Point just ahead on the route
+        bearingToNext = bearingDegrees(lat, lon, ahead[0], ahead[1]); // Compass arrow points along the route
+
+        distanceText.textContent = "Next: " + target.name + " · " + formatDistance(remaining) + " · about " + mins + " min walk"; // Top bar text
+
+        const k = route.steps.findIndex(function (s) { return s.idx > where.seg; }); // The next turn on the route
+        let text; // What the pigeon will say
+        if (k < 1) { // No upcoming turn?
+          text = "Your stop is just ahead!"; // Nearly there
+        } else { // Otherwise...
+          const here = route.steps[k - 1]; // The step you're currently on
+          const street = here.name ? "Follow " + here.name : "Follow the path"; // Street name, if known
+          text = street + ", then " + turnPhrase(route.steps[k]) + "."; // Full instruction
+        } // End of if
+        setGuide(target.id + ":" + k, text, formatDistance(remaining) + " to go · about " + mins + " min"); // Pigeon speaks
+      } else { // NO route yet: straight-line backup
+        const straight = distanceInMeters(lat, lon, target.lat, target.lon); // Straight-line distance
+        const direct = bearingDegrees(lat, lon, target.lat, target.lon); // Straight-line direction
+        const failed = routeFailedFor === target.id && Date.now() - routeFailedAt < 30000; // Did loading a route fail recently?
+
+        routeLine.setStyle(fallbackStyle); // Dashed line style
+        routeLine.setLatLngs([[lat, lon], [target.lat, target.lon]]); // Straight line on the big map
+        miniRoute.setLatLngs([[lat, lon], [target.lat, target.lon]]); // Straight line on the mini map
+        bearingToNext = direct; // Arrow points straight at the stop
+
+        distanceText.textContent = "Next: " + target.name + " · " + formatDistance(straight) + " (straight line)"; // Top bar text
+
+        if (failed) { // Route failed to load?
+          setGuide("line:" + target.id, "I couldn't load street directions, so head " + directionWord(direct) + " toward " + target.name + ". Watch for buildings in the way!", formatDistance(straight) + " as the crow flies"); // Pigeon explains
+        } else { // Still loading?
+          setGuide("wait:" + target.id, "Let me find the best walking route to " + target.name + "…", formatDistance(straight) + " as the crow flies"); // Pigeon waits
+        } // End of if
+      } // End of route check
+      updateCompass(); // Refresh the compass arrow
+    } // End of refreshGuidance
+
+    /* ===== 13. WHEN YOUR LOCATION CHANGES ===== */
+    function updateLocation(lat, lon) { // Called whenever we get a new position
+      lastPosition = { lat: lat, lon: lon }; // Remember it
+
+      if (!userMarker) { userMarker = L.marker([lat, lon], { icon: userIcon, interactive: false }).addTo(bigMap); } // First time: create the big-map dot
+      else { userMarker.setLatLng([lat, lon]); } // Later: move it
+      if (!miniUser) { miniUser = L.circleMarker([lat, lon], { radius: 6, color: "#fff", weight: 2, fillColor: "#007aff", fillOpacity: 1 }).addTo(miniMap); } // First time: create the mini-map dot
+      else { miniUser.setLatLng([lat, lon]); } // Later: move it
+      miniMap.setView([lat, lon], 16, { animate: false }); // Keep the mini map centered on you
+
+      if (!popupOpen) { // Only check when no pop-up is open
+        for (let i = 0; i < stops.length; i++) { // Check each stop
+          const stop = stops[i]; // This stop
+          if (visited.has(stop.id)) continue; // Skip collected ones
+          if (distanceInMeters(lat, lon, stop.lat, stop.lon) <= stop.radius) { showPopup(stop); break; } // Close enough? Show its story
+        } // End of loop
+      } // End of if
+
+      refreshGuidance(); // Update everything
+    } // End of updateLocation
+
+    /* ===== 14. STORY POP-UP ===== */
+    function showPopup(stop) { // Shows the story for a stop
+      const number = stops.indexOf(stop) + 1; // Its position in the list
+      currentStop = stop; // Remember it
+
+      bubbleTag.textContent = "Art Nearby · Stop " + number + " of " + stops.length; // Label
+      bubblePhoto.replaceChildren(makePhoto(stop)); // Photo
+      bubbleTitle.textContent = stop.name; // Title
+      bubbleAddress.textContent = stop.address; // Address
+      bubbleDesc.textContent = stop.story; // Story
+
+      bubble.classList.add("visible"); // Show the pop-up
+      popupOpen = true; // Remember it's open
+      updateGuideVisibility(); // Hide the pigeon's bubble
+
+      visited.add(stop.id); // Collect the stop
+      save("artwalk-visited", Array.from(visited)); // Save progress
+      if (chosenId === stop.id) { chosenId = null; save("artwalk-target", null); } // Clear the choice if we just reached it
+      updatePinStyles(); // Recolor pins
+      rebuildSelect(); // Update the drop-down
+
+      if (navigator.vibrate) navigator.vibrate(200); // Buzz the phone (Android only)
+
+      lastFocused = document.activeElement; // Remember what had focus
+      learnBtn.focus(); // Move focus into the pop-up
+    } // End of showPopup
+
+    function dismissPopup() { // Closes the story pop-up
+      bubble.classList.remove("visible"); // Hide it
+      popupOpen = false; // Remember it's closed
+      updateGuideVisibility(); // Bring back the pigeon's bubble
+      if (lastFocused) lastFocused.focus(); // Return focus
+      guideKey = ""; // Let the pigeon speak
+      guideLead = "Nice find! "; // Short cheer
+      refreshGuidance(); // Point to the next stop
+    } // End of dismissPopup
+
+    continueBtn.addEventListener("click", dismissPopup); // "Continue Walk" pressed
+    learnBtn.addEventListener("click", function () { const stop = currentStop; dismissPopup(); openDetail(stop, null); }); // "Learn More" pressed: close, then open the detail page
+
+    /* ===== 15. SCREENS (map, gallery, avatar, detail) ===== */
+    function showScreen(name) { // Opens a screen, or the camera view if name is null
+      Object.keys(screens).forEach(function (key) { screens[key].classList.toggle("open", key === name); }); // Open only the named screen
+      currentScreen = name; // Remember it
+      updateGuideVisibility(); // Pigeon's bubble only shows on the camera view
+
+      tabs.forEach(function (tab) { // For each menu button...
+        if (tab.dataset.screen === name) tab.setAttribute("aria-current", "page"); // ...mark the open one
+        else tab.removeAttribute("aria-current"); // ...unmark the others
+      }); // End of loop
+
+      if (name === "map") { // Opening the map?
+        bigMap.invalidateSize(); // Tell Leaflet its box is now visible
+        const points = stops.map(function (s) { return [s.lat, s.lon]; }); // All stop positions
+        if (userMarker) points.push([userMarker.getLatLng().lat, userMarker.getLatLng().lng]); // Include you
+        bigMap.fitBounds(points, { padding: [110, 50] }); // Zoom to fit everything
+      } else { // Otherwise...
+        bigMap.closePopup(); // ...close any map pin box
+      } // End of if
+      if (name === "gallery") renderGallery(); // Fill the gallery when opened
+
+      if (name) document.getElementById(name + "-back").focus(); // Move focus to the screen's back button
+    } // End of showScreen
+
+    tabs.forEach(function (tab) { // For each menu button...
+      tab.addEventListener("click", function () { // ...when pressed...
+        const name = tab.dataset.screen; // ...which screen does it open?
+        showScreen(currentScreen === name ? null : name); // ...open it, or go back to the camera if it's already open
+      }); // End of handler
+    }); // End of loop
+
+    document.getElementById("map-back").addEventListener("click", function () { showScreen(null); }); // Map back button
+    document.getElementById("gallery-back").addEventListener("click", function () { showScreen(null); }); // Gallery back button
+    document.getElementById("avatar-back").addEventListener("click", function () { showScreen(null); }); // Meet Pidge back button
+    document.getElementById("detail-back").addEventListener("click", function () { showScreen(detailReturnTo); }); // Detail back button
+
+    document.addEventListener("keydown", function (event) { // Keyboard handler
+      if (event.key !== "Escape") return; // Only care about Escape
+      if (currentScreen === "detail") showScreen(detailReturnTo); // Close detail page
+      else if (currentScreen) showScreen(null); // Close any other screen
+      else if (popupOpen) dismissPopup(); // Close the pop-up
+    }); // End of handler
+
+    /* ===== 16. "LEARN MORE" DETAIL PAGE ===== */
+    function openDetail(stop, returnTo) { // Opens the full story page
+      detailReturnTo = returnTo; // Where Back should go
+      detailPhoto.replaceChildren(makePhoto(stop)); // Big photo
+      detailTitle.textContent = stop.name; // Title
+      detailAddress.textContent = stop.address; // Address
+      detailStory.textContent = stop.story; // Story
+
+      detailFacts.replaceChildren(); // Clear old facts
+      (stop.facts || []).forEach(function (fact) { // For each optional fact...
+        const item = document.createElement("li"); // ...make a list item
+        item.textContent = fact; // ...set its text
+        detailFacts.appendChild(item); // ...add it
+      }); // End of loop
+
+      showScreen("detail"); // Show the page
+    } // End of openDetail
+
+    /* ===== 17. GALLERY ===== */
+    function makeCard(stop, unlocked) { // Builds one gallery card
+      const card = document.createElement(unlocked ? "button" : "div"); // Button if collected, plain box if locked
+      card.className = "card" + (unlocked ? "" : " locked"); // Style it
+      if (unlocked) { // Collected cards are clickable
+        card.type = "button"; // Plain button
+        card.addEventListener("click", function () { openDetail(stop, "gallery"); }); // Open the story page
+      } // End of if
+
+      const photo = document.createElement("div"); // Photo area
+      photo.className = "card-photo"; // Style it
+      if (unlocked) { photo.appendChild(makePhoto(stop)); } // Collected: show the photo
+      else { photo.textContent = "🔒"; photo.setAttribute("aria-hidden", "true"); } // Locked: show a lock
+
+      const title = document.createElement("div"); // Title line
+      title.className = "card-title"; // Style it
+      title.textContent = stop.name; // Set the text
+
+      const address = document.createElement("div"); // Address line
+      address.className = "card-address"; // Style it
+      address.textContent = unlocked ? stop.address : "Not found yet"; // Hide the address while locked
+
+      card.append(photo, title, address); // Put the pieces in the card
+      return card; // Hand it back
+    } // End of makeCard
+
+    function renderGallery() { // Fills the gallery
+      galleryGrid.replaceChildren(); // Clear it
+      const showMine = (galleryMode === "mine"); // Which toggle is on?
+      galleryHeading.textContent = showMine ? "Saved Artworks" : "Still to Find"; // Heading text
+
+      let count = 0; // How many cards were added
+      stops.forEach(function (stop) { // For each stop...
+        const collected = visited.has(stop.id); // ...is it collected?
+        if (showMine && collected) { galleryGrid.appendChild(makeCard(stop, true)); count++; } // My Collection: collected only
+        if (!showMine && !collected) { galleryGrid.appendChild(makeCard(stop, false)); count++; } // Explore More: not-yet-found only
+      }); // End of loop
+
+      if (count === 0) { // Nothing to show?
+        const message = document.createElement("p"); // Make a message
+        message.className = "empty-msg"; // Style it
+        message.textContent = showMine ? "Nothing yet. Walk to a stop to collect your first artwork!" : "You've found every artwork. Nice walk!"; // Pick the text
+        galleryGrid.appendChild(message); // Add it
+      } // End of if
+
+      const total = stops.length; // Number of stops
+      const found = visited.size; // Number collected
+      journeyText.textContent = "You've collected " + found + " of " + total + " artworks!"; // Progress text
+      journeyFill.style.width = (total ? Math.round(found / total * 100) : 0) + "%"; // Progress bar width
+
+      segMine.setAttribute("aria-pressed", String(showMine)); // Update toggle state
+      segExplore.setAttribute("aria-pressed", String(!showMine)); // Update toggle state
+    } // End of renderGallery
+
+    segMine.addEventListener("click", function () { galleryMode = "mine"; renderGallery(); }); // "My Collection" pressed
+    segExplore.addEventListener("click", function () { galleryMode = "explore"; renderGallery(); }); // "Explore More" pressed
+
+    resetBtn.addEventListener("click", function () { // "Start Over" pressed
+      if (!confirm("Start over? This clears your collected artworks.")) return; // Ask first
+      visited.clear(); // Forget collected stops
+      save("artwalk-visited", []); // Save that
+      chosenId = null; // Forget the chosen stop
+      save("artwalk-target", null); // Save that
+      autoId = null; // Forget the automatic stop
+      route = null; // Forget the route
+      guideKey = ""; // Let the pigeon speak
+      updatePinStyles(); // Recolor pins
+      rebuildSelect(); // Update the drop-down
+      renderGallery(); // Refresh the gallery
+      refreshGuidance(); // Point to the nearest stop
+    }); // End of handler
+
+    /* ===== 18. THE PIGEON PICTURE (only one avatar) ===== */
+    avatarImg.addEventListener("error", function () { avatarImg.style.display = "none"; avatarFallback.style.display = "block"; }); // If the GIF fails, show the emoji
+    meetImg.addEventListener("error", function () { meetImg.style.display = "none"; meetEmoji.style.display = "block"; }); // Same on the Meet Pidge page
+    avatarImg.src = AVATAR_FILE; // Load the pigeon GIF at the bottom
+    meetImg.src = AVATAR_FILE; // Load it on the Meet Pidge page too
+
+    /* ===== 19. DEMO MODE (tap the big map to "teleport") ===== */
+    demoBtn.addEventListener("click", function () { // Demo button pressed
+      demoMode = !demoMode; // Flip on/off
+      demoBtn.setAttribute("aria-pressed", String(demoMode)); // Tell screen readers
+      demoBtn.textContent = "Demo mode: " + (demoMode ? "on (tap map)" : "off"); // Update the label
+    }); // End of handler
+    bigMap.on("click", function (event) { if (demoMode) updateLocation(event.latlng.lat, event.latlng.lng); }); // In demo mode, a map tap moves you there
+
+    /* ===== 20. COMPASS. Docs: https://developer.mozilla.org/en-US/docs/Web/API/Device_orientation_events ===== */
+    function cardinal(degrees) { // Degrees to N, NE, E...
+      const names = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"]; // The 8 letters
+      return names[Math.round(degrees / 45) % 8]; // Pick the closest
+    } // End of cardinal
+
+    function updateCompass() { // Turns the dial and arrow
+      compassDial.style.transform = "rotate(" + (-heading) + "deg)"; // Spin the dial so N stays north
+      if (bearingToNext === null) { stopArrow.style.display = "none"; } // No direction: hide the arrow
+      else { stopArrow.style.display = "block"; stopArrow.style.transform = "rotate(" + (bearingToNext - heading) + "deg)"; } // Otherwise point it
+    } // End of updateCompass
+
+    function onOrientation(event) { // Runs when the phone turns
+      let degrees = null; // Direction we'll work out
+      if (typeof event.webkitCompassHeading === "number") { degrees = event.webkitCompassHeading; } // iPhone gives it directly
+      else if (event.absolute === true && event.alpha !== null) { degrees = (360 - event.alpha) % 360; } // Android: convert
+      if (degrees === null) return; // No usable reading
+      heading = degrees; // Remember it
+      compassLabel.textContent = "Facing " + cardinal(degrees); // Show it
+      updateCompass(); // Turn the dial
+    } // End of onOrientation
+
+    let compassStarted = false; // Have we begun listening?
+    function startCompass() { // Starts listening to the sensors
+      if (compassStarted) return; // Only once
+      compassStarted = true; // Mark started
+      window.addEventListener("deviceorientationabsolute", onOrientation, true); // Android Chrome
+      window.addEventListener("deviceorientation", onOrientation, true); // iPhone and others
+    } // End of startCompass
+
+    const needsPermission = (typeof DeviceOrientationEvent !== "undefined" && typeof DeviceOrientationEvent.requestPermission === "function"); // iPhones require a tap to allow sensors
+    if (needsPermission) { compassLabel.textContent = "Tap to start"; } else { startCompass(); } // iPhone: wait for tap; others: start now
+    compassBtn.addEventListener("click", function () { // Compass tapped
+      if (!needsPermission) return; // Only iPhones need this
+      DeviceOrientationEvent.requestPermission() // Ask for permission
+        .then(function (state) { if (state === "granted") startCompass(); else compassLabel.textContent = "Compass blocked"; }) // Start, or say it's blocked
+        .catch(function () { compassLabel.textContent = "Compass unavailable"; }); // Say if it fails
+    }); // End of handler
+
+    /* ===== 21. CAMERA. Docs: https://developer.mozilla.org/en-US/docs/Web/API/MediaDevices/getUserMedia ===== */
+    function startCamera() { // Turns on the back camera
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return; // Stop if unsupported
+      navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" }, audio: false }) // Ask for the back camera, no sound
+        .then(function (stream) { video.srcObject = stream; }) // Show it in the video element
+        .catch(function () { console.log("Camera not available."); }); // If blocked, the app still works
+    } // End of startCamera
+
+    /* ===== 22. GPS. Learn more: https://www.w3schools.com/html/html5_geolocation.asp ===== */
+    function startGPS() { // Starts tracking your location
+      if (!navigator.geolocation) { distanceText.textContent = "No location support. Try Demo mode in the map."; return; } // Stop if unsupported
+      navigator.geolocation.watchPosition( // Get updates as you walk
+        function (position) { if (demoMode) return; updateLocation(position.coords.latitude, position.coords.longitude); }, // New position (ignored in demo mode)
+        function () { distanceText.textContent = "Location blocked. Allow it in your browser settings."; }, // Permission denied
+        { enableHighAccuracy: true, maximumAge: 2000, timeout: 15000 } // Use GPS, allow 2-second-old data, wait up to 15 seconds
+      ); // End of watchPosition
+    } // End of startGPS
+
+    /* ===== 23. GO! ===== */
+    updatePinStyles(); // Color the pins
+    rebuildSelect(); // Fill the drop-down
+    updateCompass(); // Draw the compass
+    if (introStep >= 0) renderIntro(); else refreshGuidance(); // First visit: intro. Otherwise: directions
+    updateGuideVisibility(); // Show the pigeon's bubble
+    startCamera(); // Turn on the camera
+    startGPS(); // Start tracking location
+  </script> <!-- End of JavaScript -->
+</body> <!-- End of body -->
+</html> <!-- End of page -->
