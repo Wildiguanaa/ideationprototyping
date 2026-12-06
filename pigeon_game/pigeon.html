@@ -278,18 +278,87 @@
         <button class="tab" type="button" data-screen="avatar"><span class="tab-icon" aria-hidden="true">🐦</span>Avatar</button>   
     </nav> 
 
-        #history-card { 
-            display: none; 
-            margin-top: 
-            10px; 
-            border-top: 
-            1px solid #555; 
-            padding-top: 
-            10px; 
-        }
-    </style>
-    </head>
-    <body>
+
+
+
+    <script>          
+        const AVATAR_FILE = "pigeon.gif";     
+        const GUIDE_NAME = "Pigeon"; // pigeon's name      
+        const START_VIEW = [40.6930, -73.9865]; // where the map starts [latitude, longitude]      
+        const ROUTE_URL = "https://routing.openstreetmap.de/routed-foot/route/v1/foot/"; // a free walking directions service     
+        const WALK_METERS_PER_MIN = 80; // average walking speed for time estimates     
+        const OFF_ROUTE_METERS = 40; // if you're farther than this from the route get a new one     
+        const MIN_SECONDS_BETWEEN_ROUTES = 8; // wait at least this long between route requests      
+        // // List of stops. Arrays and objects: https://www.w3schools.com/js/js_arrays.asp     
+        
+        const stops = [ // Start of the stops list       
+            { // Stop 1         
+                id: "1a",          
+                name: "Transit Workers WWII Memorial Wall",          
+                address: "370 Jay St (Lobby)",         
+                lat: 40.69324, lon: -73.98732, radius: 15, //  meters         
+                photo: "photos/1a.jpg",         
+                photoAlt: "The Transit Workers WWII memorial wall in the lobby of 370 Jay Street", s         
+                story: "Originally installed in the lobby of the NYC Board of Transportation headquarters, this memorial honors the transit workers who served and lost their lives during World War II."        
+            }, // End of stop 1       
+            { // Stop 2         
+                id: "1b",
+                name: 'Subway "Money Train" Doors & Vaults',          
+                address: "Jay St–MetroTech Station (Under 370 Jay St)",        
+                lat: 40.69295, lon: -73.98725, radius: 15,          
+                photo: "photos/1b.jpg",       
+                photoAlt: "The old money train vault doors at Jay St–MetroTech station",      
+                story: "Beneath 370 Jay Street sat the fortified subterranean vault and dedicated track platform where armored subway 'Money Trains' unloaded millions in cash tokens and fares collected across the city."
+            }, // End of stop 2       
+            { // Stop 3         
+                id: "2a",          
+                name: '"Public Figures" by Do-Ho Suh',          
+                address: "Brooklyn Commons (Central Lawn)",          
+                lat: 40.69345, lon: -73.98575, radius: 14,          
+                photo: "photos/2a.jpg",          
+                photoAlt: "Public Figures, a stone pedestal supported by many tiny figures",         
+                story: "Installed in 1998, Do-Ho Suh inverted traditional public monuments by leaving the top of a massive stone pedestal completely empty—supported from underneath by hundreds of tiny, diverse figures." 
+            }, // End of stop 3     
+            { // Stop 4         
+                id: "2b",          
+                name: '"Just Two of Us" by Katharina Grosse',          
+                address: "Brooklyn Commons (Central Lawn)",        
+                lat: 40.69338, lon: -73.98555, radius: 14,        
+                photo: "photos/2b.jpg",          
+                photoAlt: "Neon pink, yellow and green spray-painted fiberglass forms on a lawn",           
+                story: "From 2013 to 2014, Katharina Grosse transformed this green plaza into an alien landscape with 18 jagged fiberglass forms spray-painted in neon pink, yellow, and green." 
+            }, // End of stop 4       
+            { // Stop 5         
+                id: "2c",         
+                name: '"The Truth Is I See You" by Hank Willis Thomas',       
+                address: "Brooklyn Commons (Walkways & Plaza)",        
+                lat: 40.69325, lon: -73.98595, radius: 15,      
+                photo: "photos/2c.jpg",          
+                photoAlt: "Colorful banners with phrases about truth hanging over a plaza walkway",           
+                story: "Suspended overhead along the walkways and plaza, Hank Willis Thomas's colorful banners featured phrases about truth and perception written in multiple languages spoken across Brooklyn." 
+            }, // End of stop 5       
+            { // Stop 6         
+                id: "2d",       
+                name: '"Lost Man Creek" by Olafur Eliasson',      
+                address: "Brooklyn Commons (East Lawn)",      
+                lat: 40.69348, lon: -73.98520, radius: 15,          
+                photo: "photos/2d.jpg",          
+                photoAlt: "A mossy fallen redwood log with a misting system on a lawn",         
+                story: "Olafur Eliasson brought a slice of Pacific Northwest ecology to Downtown Brooklyn, placing a mossy fallen redwood log complete with a live misting system on the East Lawn."       
+            }, // End of stop 6       
+            { // Stop 7         
+                id: "3", // Unique name         
+                name: '"In Every Transition, A Pattern" (MASARY)',       
+                address: "422 Fulton St (Former Macy's Windows)", 
+                lat: 40.69122, lon: -73.98664, radius: 18,
+                photo: "photos/3.jpg",          
+                photoAlt: "The MASARY artwork in the former Macy's windows on Fulton Street",
+                story: "TODO: write this stop's story. Your upload was cut off here, so add the text you want."
+            } // End of stop 7 (add a comma here before adding another stop)     
+        ]; 
+       
+
+
         <!-- creates the floating text box at the bottom of the screen -->   
         <div id="ui-overlay">      
         <!-- shows live GPS status and distance in meters; js updates this text automatically -->     
