@@ -623,3 +623,89 @@
         return Math.sqrt(cx * cx + cy * cy); // Distance to that point     
     } 
    
+     
+    function locateOnRoute(lat, lon) { // Finds which part of the route you're on       
+        const coords = route.coords; // The route's points       
+        let best = { seg: 0, dist: Infinity }; // Best match so far       
+        for (let i = 0; i < coords.length - 1; i++) { // Check each segment         
+            const d = distanceToSegment(lat, lon, coords[i], coords[i + 1]); // Distance to this segment         
+            if (d < best.dist) best = { seg: i, dist: d }; // Keep it if closer       
+        }
+        return best; // Segment number and distance off route     
+    } 
+         
+    function remainingMeters(seg, lat, lon) { // Meters left to walk along the route       
+        const coords = route.coords; // The route's points       
+        let total = distanceInMeters(lat, lon, coords[seg + 1][0], coords[seg + 1][1]); // You to the end of your segment       
+        for (let i = seg + 1; i < coords.length - 1; i++) { // Add every later segment         
+            total += distanceInMeters(coords[i][0], coords[i][1], coords[i + 1][0], coords[i + 1][1]); // Length of this segment       
+        } 
+        return total; // Total meters left     
+    } 
+    
+    function lookaheadPoint(seg, lat, lon) { // A spot about 20 m ahead on the route       
+        const coords = route.coords; // The route's points       
+        for (let i = seg + 1; i < coords.length; i++) { // Look at points ahead of you         
+            if (i === coords.length - 1 || distanceInMeters(lat, lon, coords[i][0], coords[i][1]) >= 20) { // Far enough, or the last point?           
+                return coords[i]; // Use it         
+            } 
+        } 
+        return coords[coords.length - 1]; // Fallback: the destination     
+    } 
+          
+    function buildRoute(result, forId) { // Turns the service's answer into our own simple route       
+        const coords = result.geometry.coordinates.map(function (c) { return [c[1], c[0]]; }); // Swap to [lat, lon] order       
+        const steps = []; // Turn-by-turn steps       
+        let from = 0; // Keeps steps in order along the route       
+        (result.legs || []).forEach(function (leg) { // For each leg of the trip...         
+            (leg.steps || []).forEach(function (s) { // ...and each step in it...           
+                const loc = s.maneuver.location; // ...where the turn happens           
+                let bestIndex = from, bestDist = Infinity; // Find the closest route point           
+                for (let i = from; i < coords.length; i++) { // Check points from here on             
+                    const d = distanceInMeters(coords[i][0], coords[i][1], loc[1], loc[0]); // Distance to the turn             
+                    if (d < bestDist) { bestDist = d; bestIndex = i; } // Keep the closest           
+                 }          
+                from = bestIndex; // Next step must come after this one           
+                steps.push({ type: s.maneuver.type || "", modifier: s.maneuver.modifier || "", name: s.name || "", idx: bestIndex }); // Save the step         
+            });        
+        });       
+        return { forId: forId, coords: coords, steps: steps }; // The finished route     
+    } 
+        
+    function fetchRoute(target) { // Asks the routing service for a walking route       
+        if (!lastPosition || routeBusy) return; // Need a location, and only one request at a time       
+        routeBusy = true; // Mark busy       
+        lastRouteTry = Date.now(); // Remember when we asked        
+        
+        const url = ROUTE_URL + // Start of the web address         
+            lastPosition.lon + "," + lastPosition.lat + ";" + target.lon + "," + target.lat + // From you to the stop         
+            "?overview=full&geometries=geojson&steps=true"; // Ask for full line and turn steps        
+   
+        const controller = new AbortController(); // Lets us cancel a slow request      
+        const timer = setTimeout(function () { controller.abort(); }, 8000); // Cancel after 8 seconds        
+    
+    fetch(url, { signal: controller.signal }) // Send the request         
+        .then(function (response) { // When a reply arrives...           
+            if (!response.ok) throw new Error("Routing failed"); // ...treat errors as failures           
+            return response.json(); // ...read the data         
+        })      
+        .then(function (data) { // With the data...           
+            if (!data.routes || !data.routes.length) throw new Error("No route"); // ...need at least one route           
+            const built = buildRoute(data.routes[0], target.id); // ...convert it           
+            if (built.coords.length < 2) throw new Error("Route too short"); // ...need a real line           
+            route = built; // ...store it           
+            routeFailedFor = null; // ...clear any old failure         
+        })       
+        .catch(function () { // If anything failed...           
+            routeFailedFor = target.id; // ...remember which stop failed           
+            routeFailedAt = Date.now(); // ...and when         
+        })          
+        .then(function () { // Either way, finish up           
+            clearTimeout(timer); // Stop the cancel timer           
+            routeBusy = false; // No longer busy           
+            guideKey = ""; // Let the pigeon speak again           
+            refreshGuidance(); // Update everything         
+        });   
+    } 
+            
+        
