@@ -561,4 +561,65 @@
         targetSelect.value = chosenId || ""; // Select the current choice     
     }  
     
- 
+    
+    // uggg math.. distance and direction  https://www.w3schools.com/js/js_math.asp //     
+    function toRad(deg) { return deg * Math.PI / 180; } // Degrees to radians      
+    function distanceInMeters(lat1, lon1, lat2, lon2) { // Meters between two points (haversine formula)       
+        const R = 6371000; // Earth's radius in meters       
+        const dLat = toRad(lat2 - lat1); // Difference in latitude       
+        const dLon = toRad(lon2 - lon1); // Difference in longitude       
+        const a = Math.sin(dLat / 2) * Math.sin(dLat / 2) + // Part 1 of the formula                 
+                Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * // Part 2                 
+                Math.sin(dLon / 2) * Math.sin(dLon / 2); // Part 3       
+        return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a)); // Final distance     
+    } 
+    
+    function bearingDegrees(lat1, lon1, lat2, lon2) { // Compass direction from point 1 to point 2       
+        const dLon = toRad(lon2 - lon1); // Longitude difference       
+        const y = Math.sin(dLon) * Math.cos(toRad(lat2)); // East-west part       
+        const x = Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) - // North-south part, step 1                 
+                Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(dLon); // North-south part, step 2       
+        return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360; // Convert to 0–360 degrees     
+    } 
+        
+    function formatDistance(meters) { // Turns meters into friendly text       
+        const feet = meters * 3.28084; // Meters to feet       
+        if (feet < 1000) return Math.round(feet) + " ft"; // Short distances in feet       
+        return (meters / 1609.34).toFixed(2) + " mi"; // Longer ones in miles     
+    } 
+     
+    function directionWord(degrees) { // Degrees to a word the pigeon can say       
+        const words = ["north", "northeast", "east", "southeast", "south", "southwest", "west", "northwest"]; // The 8 directions       
+        return words[Math.round(degrees / 45) % 8]; // Pick the closest one     
+    } 
+    
+    
+    //shows photo coming soon if a file is missing//   
+    function makePhoto(stop) { // Makes an <img> for a stop       
+        const img = document.createElement("img"); // New image element       
+        img.alt = stop.photoAlt || stop.name; // Description for screen readers       
+        img.addEventListener("error", function () { // If the file can't load...         
+            const box = document.createElement("div"); // ...make a message box         
+            box.className = "photo-missing"; // ...style it         
+            box.textContent = "Photo coming soon"; // ...set its text         
+            img.replaceWith(box); // ...swap it in       
+        }); 
+        img.src = stop.photo; // Start loading the photo       
+        return img; // Hand it back     
+    } 
+
+
+    //walking routes especially around buildings https://www.w3schools.com/js/js_api_fetch.asp //     
+    function distanceToSegment(lat, lon, a, b) { // Meters from a point to a line segment       
+        const kx = 111320 * Math.cos(toRad(lat)); // Meters per degree of longitude here       
+        const ky = 111320; // Meters per degree of latitude       
+        const ax = (a[1] - lon) * kx, ay = (a[0] - lat) * ky; // Segment start, in meters from you       
+        const bx = (b[1] - lon) * kx, by = (b[0] - lat) * ky; // Segment end, in meters from you       
+        const dx = bx - ax, dy = by - ay; // Segment direction       
+        const len2 = dx * dx + dy * dy; // Segment length squared       
+        let t = len2 ? -(ax * dx + ay * dy) / len2 : 0; // How far along the segment is closest       
+        t = Math.max(0, Math.min(1, t)); // Keep it within the segment       
+        const cx = ax + t * dx, cy = ay + t * dy; // Closest point on the segment       
+        return Math.sqrt(cx * cx + cy * cy); // Distance to that point     
+    } 
+   
