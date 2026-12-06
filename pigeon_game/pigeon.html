@@ -810,3 +810,111 @@
         if (introStep >= introLines().length) endIntro(); else renderIntro(); // Finish after the last line     
     });
   
+      
+    
+    guideSkip.addEventListener("click", endIntro); // "Skip intro" pressed     
+    replayBtn.addEventListener("click", function () { showScreen(null); startIntro(); }); // Replay: back to camera, restart intro      
+    
+    function setGuide(key, text, sub) { // Sets what the pigeon says (only re-announces when the key changes)       
+        if (introStep >= 0) { guideKey = ""; return; } // The intro is still talking       
+        updateGuideName(); // Set the label       
+        guideSub.textContent = sub; // Update the small line       
+        if (key !== guideKey) { // Is there something new to say?        
+            guideKey = key; // Remember it         
+            guideText.textContent = guideLead + text; // Say it, with any cheer in front         
+            guideLead = ""; // Use the cheer only once       
+        } 
+    } 
+
+    function updateGuideVisibility() { guideBubble.classList.toggle("visible", !popupOpen && currentScreen === null); } // Show the bubble only on the camera view with no pop-up      
+    
+    
+    // updates to position and direction and maps //     
+    function refreshGuidance() { // Updates top bar, map line, compass and pigeon       
+        const target = resolveActive(); // Which stop are we heading to?       
+        const newId = target ? target.id : null; // Its id (or null)       
+        if (newId !== activeId) { activeId = newId; updatePinStyles(); } // If it changed, recolor pins        
+       
+        if (!lastPosition) { // No location yet?         
+            distanceText.textContent = "Finding your location…"; // Say so         
+            hintText.textContent = ""; // No hint         
+            setGuide("wait-gps", "I'm waiting for your location. Allow location access and I'll lead the way!", ""); // Pigeon asks for permission         
+            return; // Nothing more to do       
+        } 
+
+        const lat = lastPosition.lat; // Your latitude       
+        const lon = lastPosition.lon; // Your longitude 
+
+        if (!target) { // Every stop collected?         
+            distanceText.textContent = "Walk complete. You've collected every stop!"; // Celebrate         
+            hintText.textContent = ""; // No hint         
+            routeLine.setLatLngs([]); // Clear the big map line         
+            miniRoute.setLatLngs([]); // Clear the mini map line         
+            bearingToNext = null; // No arrow         
+            updateCompass(); // Refresh the compass         
+            setGuide("done", "That's every stop! You just walked through a whole neighborhood of hidden history. Thanks for exploring with me!", ""); // Pigeon says goodbye         
+            return; // Done       
+        } 
+    
+    ensureRoute(target); // Make sure we have a walking route       
+    hintText.textContent = chosenId ? "Your choice. Open the Map to change it." : "Nearest stop. Open the Map to pick a different one."; // Explain how the destination was picked        
+    const haveRoute = route && route.forId === target.id; // Do we have a route for this stop?        
+    if (haveRoute) { // YES: use the real walking route         
+        const where = locateOnRoute(lat, lon); // Where you are on it         
+        const remaining = remainingMeters(where.seg, lat, lon); // Meters left         
+        const mins = Math.max(1, Math.round(remaining / WALK_METERS_PER_MIN)); // Minutes left (at least 1)          
+        routeLine.setStyle(routeStyle); // Solid line style         
+        routeLine.setLatLngs(route.coords); // Draw the route on the big map         
+        miniRoute.setLatLngs(route.coords); // Draw it on the mini map          
+        const ahead = lookaheadPoint(where.seg, lat, lon); // Point just ahead on the route         
+        bearingToNext = bearingDegrees(lat, lon, ahead[0], ahead[1]); // Compass arrow points along the route          
+        distanceText.textContent = "Next: " + target.name + " · " + formatDistance(remaining) + " · about " + mins + " min walk"; // Top bar text          
+        const k = route.steps.findIndex(function (s) { return s.idx > where.seg; }); // The next turn on the route         
+        let text; // What the pigeon will say         
+        if (k < 1) { // No upcoming turn?           
+            text = "Your stop is just ahead!"; // Nearly there         
+        } else { // Otherwise...           
+            const here = route.steps[k - 1]; // The step you're currently on           
+            const street = here.name ? "Follow " + here.name : "Follow the path"; // Street name, if known           
+            text = street + ", then " + turnPhrase(route.steps[k]) + "."; // Full instruction        
+        } 
+    
+    setGuide(target.id + ":" + k, text, formatDistance(remaining) + " to go · about " + mins + " min"); // Pigeon speaks       
+    } else { // NO route yet: straight-line backup         
+        const straight = distanceInMeters(lat, lon, target.lat, target.lon); // Straight-line distance         
+        const direct = bearingDegrees(lat, lon, target.lat, target.lon); // Straight-line direction         
+        const failed = routeFailedFor === target.id && Date.now() - routeFailedAt < 30000; // Did loading a route fail recently?          
+        routeLine.setStyle(fallbackStyle); // Dashed line style         
+        routeLine.setLatLngs([[lat, lon], [target.lat, target.lon]]); // Straight line on the big map         
+        miniRoute.setLatLngs([[lat, lon], [target.lat, target.lon]]); // Straight line on the mini map         
+        bearingToNext = direct; // Arrow points straight at the stop          
+        distanceText.textContent = "Next: " + target.name + " · " + formatDistance(straight) + " (straight line)"; // Top bar text          
+        if (failed) { // Route failed to load?           
+        setGuide("line:" + target.id, "I couldn't load street directions, so head " + directionWord(direct) + " toward " + target.name + ". Watch for buildings in the way!", formatDistance(straight) + " as the crow flies"); // Pigeon explains         
+        } else { // Still loading?           
+        setGuide("wait:" + target.id, "Let me find the best walking route to " + target.name + "…", formatDistance(straight) + " as the crow flies"); // Pigeon waits         
+        } 
+    } 
+    
+    updateCompass(); // Refresh the compass arrow     
+} 
+
+// when the location changes //     
+function updateLocation(lat, lon) { // Called whenever we get a new position       
+    lastPosition = { lat: lat, lon: lon }; // Remember it        
+    if (!userMarker) { userMarker = L.marker([lat, lon], { icon: userIcon, interactive: false }).addTo(bigMap); } // First time: create the big-map dot       
+    else { userMarker.setLatLng([lat, lon]); } // Later: move it       
+    if (!miniUser) { miniUser = L.circleMarker([lat, lon], { radius: 6, color: "#fff", weight: 2, fillColor: "#007aff", fillOpacity: 1 }).addTo(miniMap); } // First time: create the mini-map dot       
+    else { miniUser.setLatLng([lat, lon]); } // Later: move it       
+    miniMap.setView([lat, lon], 16, { animate: false }); // Keep the mini map centered on you        
+    if (!popupOpen) { // Only check when no pop-up is open         
+        for (let i = 0; i < stops.length; i++) { // Check each stop           
+            const stop = stops[i]; // This stop           
+            if (visited.has(stop.id)) continue; // Skip collected ones           
+            if (distanceInMeters(lat, lon, stop.lat, stop.lon) <= stop.radius) { showPopup(stop); break; } // Close enough? Show its story         
+        } 
+    } 
+
+    refreshGuidance(); // Update everything     
+} 
+
