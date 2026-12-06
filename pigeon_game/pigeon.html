@@ -918,3 +918,100 @@ function updateLocation(lat, lon) { // Called whenever we get a new position
     refreshGuidance(); // Update everything     
 } 
 
+
+// history facts popping up //     
+function showPopup(stop) { // Shows the story for a stop       
+    const number = stops.indexOf(stop) + 1; // Its position in the list       
+    currentStop = stop; // Remember it        
+    bubbleTag.textContent = "Art Nearby · Stop " + number + " of " + stops.length; // Label       
+    bubblePhoto.replaceChildren(makePhoto(stop)); // Photo       
+    bubbleTitle.textContent = stop.name; // Title       
+    bubbleAddress.textContent = stop.address; // Address       
+    bubbleDesc.textContent = stop.story; // Story        
+    bubble.classList.add("visible"); // Show the pop-up       
+    popupOpen = true; // Remember it's open       
+    
+    updateGuideVisibility(); // Hide the pigeon's bubble        
+    visited.add(stop.id); // Collect the stop       
+    save("artwalk-visited", Array.from(visited)); // Save progress       
+    if (chosenId === stop.id) { chosenId = null; save("artwalk-target", null); } // Clear the choice if we just reached it       
+    updatePinStyles(); // Recolor pins       
+    rebuildSelect(); // Update the drop-down        
+    if (navigator.vibrate) navigator.vibrate(200); // Buzz the phone (Android only)        
+    lastFocused = document.activeElement; // Remember what had focus       
+    learnBtn.focus(); // Move focus into the pop-up     
+} 
+    
+function dismissPopup() { // Closes the story pop-up       
+    bubble.classList.remove("visible"); // Hide it       
+    popupOpen = false; // Remember it's closed       
+    updateGuideVisibility(); // Bring back the pigeon's bubble       
+    if (lastFocused) lastFocused.focus(); // Return focus       
+    guideKey = ""; // Let the pigeon speak       
+    guideLead = "Nice find! "; // Short cheer       
+    refreshGuidance(); // Point to the next stop     
+} 
+
+continueBtn.addEventListener("click", dismissPopup); // "Continue Walk" pressed     
+learnBtn.addEventListener("click", function () { const stop = currentStop; dismissPopup(); openDetail(stop, null); }); // "Learn More" pressed: close, then open the detail page      
+
+
+
+
+// visuals for map, gallery, avatar//     
+function showScreen(name) { // Opens a screen, or the camera view if name is null       
+    Object.keys(screens).forEach(function (key) { screens[key].classList.toggle("open", key === name); }); // Open only the named screen       
+    currentScreen = name; // Remember it       
+    updateGuideVisibility(); // Pigeon's bubble only shows on the camera view        
+    
+    tabs.forEach(function (tab) { // For each menu button...         
+        if (tab.dataset.screen === name) tab.setAttribute("aria-current", "page"); // ...mark the open one         
+        else tab.removeAttribute("aria-current"); // ...unmark the others       
+    }); 
+
+if (name === "map") { // Opening the map?         
+    bigMap.invalidateSize(); // Tell Leaflet its box is now visible         
+    const points = stops.map(function (s) { return [s.lat, s.lon]; }); // All stop positions         
+    if (userMarker) points.push([userMarker.getLatLng().lat, userMarker.getLatLng().lng]); // Include you         
+    bigMap.fitBounds(points, { padding: [110, 50] }); // Zoom to fit everything       
+    } else { // Otherwise...         
+        bigMap.closePopup(); // ...close any map pin box       
+    } 
+    if (name === "gallery") renderGallery(); // Fill the gallery when opened        
+    if (name) document.getElementById(name + "-back").focus(); // Move focus to the screen's back button     
+} 
+
+tabs.forEach(function (tab) { // For each menu button...       
+    tab.addEventListener("click", function () { // ...when pressed...         
+        const name = tab.dataset.screen; // ...which screen does it open?         
+        showScreen(currentScreen === name ? null : name); // ...open it, or go back to the camera if it's already open       
+    });
+});
+
+document.getElementById("map-back").addEventListener("click", function () { showScreen(null); }); // Map back button     
+document.getElementById("gallery-back").addEventListener("click", function () { showScreen(null); }); // Gallery back button     
+document.getElementById("avatar-back").addEventListener("click", function () { showScreen(null); }); // Meet Pidge back button     
+document.getElementById("detail-back").addEventListener("click", function () { showScreen(detailReturnTo); }); // Detail back button      
+document.addEventListener("keydown", function (event) { 
+    if (event.key !== "Escape") return; // Only care about Escape      
+    if (currentScreen === "detail") showScreen(detailReturnTo); // Close detail page       
+    else if (currentScreen) showScreen(null); // Close any other screen       
+    else if (popupOpen) dismissPopup(); // Close the pop-up     
+});   
+
+// learn more page //
+function openDetail(stop, returnTo) { // Opens the full story page       
+    detailReturnTo = returnTo; // Where Back should go       
+    detailPhoto.replaceChildren(makePhoto(stop)); // Big photo       
+    detailTitle.textContent = stop.name; // Title       
+    detailAddress.textContent = stop.address; // Address       
+    detailStory.textContent = stop.story; // Story        
+    detailFacts.replaceChildren(); // Clear old facts       
+    (stop.facts || []).forEach(function (fact) { // For each optional fact...         
+        const item = document.createElement("li"); // ...make a list item         
+        item.textContent = fact; // ...set its text         
+        detailFacts.appendChild(item); // ...add it       
+    });
+    showScreen("detail"); // Show the page     
+} 
+ 
