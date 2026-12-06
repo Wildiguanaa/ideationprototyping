@@ -8,27 +8,17 @@
     <!-- adding leaflet (a free map library) https://leafletjs.com/reference.html -->
     <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />   
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-
-    <!-- loading A-Frame and AR.js Location-Based libraries -->
-    <script src="https://aframe.io"></script>  <!-- Loads the A-Frame 3D engine over the internet -->
-    <script src="https://githack.com"></script>   <!-- Loads the AR.js library so A-Frame can use your phone's camera and GPS -->
-        
+     
     <!-- style opens the CSS section to style how the screen overlay looks -->
-    <style> 
-        body { margin: 0; overflow: hidden; font-family: sans-serif; }
-        #ui-overlay {
-        position: fixed; 
-        top: 2opx;
-        left: 50%; 
-        transform: translateX(-50%);
-        width: 85%; 
-        background: rgba(0, 0, 0, 0.8); 
-        color: white;
-        padding: 15px; 
-        border-radius: 12px; 
-        z-index: 999; 
-        text-align: center;
-        }
+    <style> /* CSS means how things look https://www.w3schools.com/css/ */     
+        :root { --purple: #7b55c9; --lavender: #b9a2ec; --pale: #f6f2fd; --ink: #1b1530; --green: #3aa565; --blue: #2f7bff; --tab-h: calc(68px + env(safe-area-inset-bottom, 0px)); } /* these are our colors apart of our color scheme https://www.w3schools.com/css/css3_variables.asp */     
+        * { box-sizing: border-box; } /* Padding counts inside an element's width */     
+        html, body { margin: 0; height: 100%; overflow: hidden; font-family: -apple-system, BlinkMacSystemFont, sans-serif;  } /* full screen no scrolling */     
+        button { font: inherit; cursor: pointer; min-height: 44px; } /* we wan t the buttons to be at least 44px tall so they're easy to click */     
+        button:focus-visible, select:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; box-shadow: 0 0 0 5px #fff; } /* an outline for keyboard */
+    
+
+
         #history-card { 
             display: none; 
             margin-top: 
