@@ -484,4 +484,31 @@
             button.textContent = "Direct me here"; // Offer to guide here         
             button.addEventListener("click", function () { setTarget(stop.id); bigMap.closePopup(); }); // Choose it, close box       
         } 
-      
+        
+        box.append(title, address, button); // Put the pieces in the box       
+        return box; // Hand the box back     
+    } 
+    
+    stops.forEach(function (stop, index) { // Loop over every stop. https://www.w3schools.com/js/js_loop_for.asp       
+        const icon = L.divIcon({ // Make a custom numbered pin         
+            className: "", // No default styling         
+            html: '<div class="art-pin" id="pin-' + stop.id + '">' + (index + 1) + "</div>", // The pin's HTML         
+            iconSize: [28, 28], iconAnchor: [14, 14] // Size and center point       
+        });
+          
+        const marker = L.marker([stop.lat, stop.lon], { // Place the pin on the map         
+            icon: icon, // Use our icon         
+            title: stop.name, // Tooltip and screen reader name         
+            alt: "Stop " + (index + 1) + ": " + stop.name // Description for screen readers       
+        }).addTo(bigMap); // Add it to the big map       
+        marker.bindPopup(function () { return buildStopPopup(stop); }); // Open our box when tapped     
+    }); 
+       
+    const routeStyle = { color: "#2f7bff", weight: 6, opacity: 0.9, dashArray: null }; // Solid line = real walking route     
+    const fallbackStyle = { color: "#2f7bff", weight: 4, opacity: 0.8, dashArray: "8 8" }; // Dashed line = straight-line backup     
+    const routeLine = L.polyline([], routeStyle).addTo(bigMap); // The line on the big map (starts empty)      
+    const userIcon = L.divIcon({ // Your blue pulsing dot       
+        className: "", // No default styling       
+        html: '<div class="user-pin"><div class="user-pin-pulse"></div><div class="user-pin-core"></div></div>', // Dot HTML       
+        iconSize: [24, 24], iconAnchor: [12, 12] // Size and center point     
+    });  
