@@ -11,9 +11,11 @@
     #bar { position: fixed; left: 0; right: 0; bottom: 0; height: 64px;
            display: flex; gap: 10px; align-items: center; justify-content: center;
            background: rgba(255,255,255,0.92); font-family: Georgia, serif; }
-    body.project #bar { background: rgba(0,0,0,0.9); color: #fff; }
+    body.project #bar { background: #000; color: #fff; }
+    body.project #entry { background: #111; color: #fff; border: 1px solid #555; }
     #entry { width: 440px; font-size: 18px; padding: 6px; }
     #status { font: 12px monospace; color: #b00; }
+    body.project #status { color: #f77; }
   </style>
 </head>
 <body>
@@ -25,32 +27,42 @@
 
 <script>
 // ---------- SETTINGS ----------
-const IMG_PATH    = "silhouette_protoman Background Removed.png"; // your filled black body image
-const MAX_SIZE    = 34;     // biggest word size tried
-const MIN_SIZE    = 6;      // smallest word size = how cramped it gets
+const IMG_PATH    = "silhouette_protoman Background Removed.png";
+const MAX_SIZE    = 34;     // biggest text size tried
+const MIN_SIZE    = 6;      // smallest text size = how cramped it gets
 const TYPE_SPEED  = 1.0;    // characters per frame
 const EDGE_MARGIN = 3;      // keeps words off the edge of the body
-const GAP         = 1;      // space between words (0 = touching)
-const SIDEWAYS    = 0.25;   // chance a word is rotated 90 degrees
-const PROJECT_MODE = false; // true = white words on black background
+const GAP         = 1;      // space between blocks (0 = touching)
+const SIDEWAYS    = 0.15;   // chance a whole sentence is turned 90 degrees
+const PROJECT_MODE = true;  // true = white text on black background
 const SHOW_SHAPE  = true;   // faint body shape behind the words
+
+// --- distortion controls ---
+const SX_MIN = 0.65, SX_MAX = 1.6;  // horizontal squash (<1) / stretch (>1)
+const SY_MIN = 0.70, SY_MAX = 1.5;  // vertical squash / stretch
+const WOBBLE = 0.22;   // how much each letter differs from its neighbor
+const TIGHT  = 0.92;   // letter spacing (lower = letters crowd each other)
+const TILT   = 0.18;   // random tilt of the whole sentence, in radians
+const BOUNCE = 0.12;   // how much letters rise and fall on the baseline
+const LINE_TIGHT = 0.85; // spacing between wrapped lines (lower = more cramped)
 
 let img, W, H, mask, shapeImg, insideList = [], occ;
 let items = [], typeIndex = 0, ready = false;
 const statusEl = () => document.getElementById("status");
 
+// offscreen canvas used to measure the real shape of each sentence
+const off = document.createElement("canvas");
+const octx = off.getContext("2d", { willReadFrequently: true });
+
 function setup() {
   pixelDensity(1);
   createCanvas(300, 300);
-  textFont("Georgia");
-  textAlign(LEFT, CENTER);
   if (PROJECT_MODE) document.body.classList.add("project");
 
   const box = document.getElementById("entry");
   box.addEventListener("keydown", (e) => {
     if (e.key === "Enter") { addEntry(box.value); box.value = ""; }
   });
-
   loadBody(IMG_PATH);
 }
 
@@ -68,8 +80,6 @@ function build() {
   W = round(img.width * s);
   H = round(img.height * s);
   resizeCanvas(W, H);
-  textFont("Georgia");
-  textAlign(LEFT, CENTER);
 
   const pg = createGraphics(W, H);
   pg.pixelDensity(1);
@@ -104,7 +114,7 @@ function build() {
   shapeImg = createImage(W, H);
   shapeImg.loadPixels();
   for (let i = 0; i < W * H; i++) {
-    const v = PROJECT_MODE ? 20 : 238;
+    const v = PROJECT_MODE ? 28 : 238;
     shapeImg.pixels[4*i] = v; shapeImg.pixels[4*i+1] = v; shapeImg.pixels[4*i+2] = v;
     shapeImg.pixels[4*i+3] = raw[i] ? 255 : 0;
   }
@@ -121,84 +131,182 @@ function build() {
   statusEl().textContent = "";
 }
 
+// ---------- BUILDING A DISTORTED SENTENCE BLOCK ----------
+// One line: every letter gets its own stretch, squash, bounce and tilt.
+function makeLine(str, size) {
+  const sx = random(SX_MIN, SX_MAX);
+  const sy = random(SY_MIN, SY_MAX);
+  const p1 = random(TAU), p2 = random(TAU), p3 = random(TAU);
+  const f = random(0.25, 0.7);
+  const letters = [];
+  let x = 0;
+  for (let i = 0; i < str.length; i++) {
+    const ch = str[i];
+    const w = octx.measureText(ch).width;
+    const lsx = sx * (1 + WOBBLE * Math.sin(p1 + i * f));
+    const lsy = sy * (1 + WOBBLE * Math.sin(p2 + i * f * 1.3));
+    const adv = w * lsx * TIGHT;
+    letters.push({
+      ch, w, x: x + adv / 2, sx: lsx, sy: lsy,
+      dy: size * BOUNCE * Math.sin(p3 + i * f),
+      rot: 0.14 * Math.sin(p1 + i * f * 0.9)
+    });
+    x += adv;
+  }
+  return { letters, w: x, sy };
+}
+
+// The whole sentence: wrapped into lines, stacked tightly, kept as ONE item.
+function makeBlock(str, size, rot, maxW) {
+  octx.font = size + "px Georgia";
+  const words = str.split(/\s+/);
+  const lines = [];
+  let cur = "";
+  for (const w of words) {
+    const t = cur ? cur + " " + w : w;
+    if (cur && octx.measureText(t).width > maxW) { lines.push(cur); cur = w; }
+    else cur = t;
+  }
+  lines.push(cur);
+
+  const built = lines.map(ln => makeLine(ln, size));
+  const maxLW = Math.max(...built.map(L => L.w));
+
+  let y = 0;
+  built.forEach((L, i) => {
+    if (i > 0) y += size * 0.5 * (built[i-1].sy + L.sy) * LINE_TIGHT;
+    L.y = y;
+  });
+  const top = -size * 0.5 * built[0].sy;
+  const bottom = y + size * 0.5 * built[built.length - 1].sy;
+  const cy = (top + bottom) / 2;
+
+  const letters = [];
+  for (const L of built) {
+    const offx = (maxLW - L.w) / 2 + random(-size * 0.25, size * 0.25);
+    for (const l of L.letters) {
+      letters.push({ ...l, x: offx + l.x - maxLW / 2, y: L.y - cy });
+    }
+  }
+  const angle = (rot === 0 ? 0 : rot * HALF_PI) + random(-TILT, TILT);
+  return { str, size, letters, w: maxLW, h: bottom - top, angle, x: 0, y: 0, shown: 0 };
+}
+
+// draws a block (or its first `count` letters) on any 2D canvas context
+function drawWord(ctx, it, count) {
+  ctx.font = it.size + "px Georgia";
+  ctx.textBaseline = "middle";
+  ctx.textAlign = "left";
+  ctx.save();
+  ctx.translate(it.x, it.y);
+  ctx.rotate(it.angle);
+  for (let i = 0; i < count; i++) {
+    const L = it.letters[i];
+    if (L.ch === " ") continue;
+    ctx.save();
+    ctx.translate(L.x, L.y + L.dy);
+    ctx.rotate(L.rot);
+    ctx.scale(L.sx, L.sy);
+    ctx.fillText(L.ch, -L.w / 2, 0);
+    ctx.restore();
+  }
+  ctx.restore();
+}
+
+// Renders the block once and records which pixels it covers (relative to its center)
+function bitmapOf(it) {
+  const R = Math.ceil(Math.hypot(it.w / 2, it.h / 2) + it.size * 0.8 + 4);
+  if (R > 600) return null;
+  off.width = off.height = R * 2;
+  octx.fillStyle = "#000";
+  drawWord(octx, { ...it, x: R, y: R }, it.letters.length);
+  const d = octx.getImageData(0, 0, 2 * R, 2 * R).data;
+  const full = [], test = [];
+  for (let y = 0; y < 2 * R; y++) {
+    for (let x = 0; x < 2 * R; x++) {
+      if (d[4 * (y * 2 * R + x) + 3] > 80) {
+        full.push(x - R, y - R);
+        if (x % 2 === 0 && y % 2 === 0) test.push(x - R, y - R);
+      }
+    }
+  }
+  return { full, test };
+}
+
+function fitsAt(bm, x, y, checkOcc) {
+  const t = bm.test;
+  for (let i = 0; i < t.length; i += 2) {
+    const px = x + t[i], py = y + t[i + 1];
+    if (px < 0 || py < 0 || px >= W || py >= H) return false;
+    const k = py * W + px;
+    if (!mask[k]) return false;
+    if (checkOcc && occ[k]) return false;
+  }
+  return true;
+}
+
+function markAt(bm, x, y) {
+  const f = bm.full;
+  for (let i = 0; i < f.length; i += 2) {
+    for (let gy = -GAP; gy <= GAP; gy++)
+      for (let gx = -GAP; gx <= GAP; gx++) {
+        const px = x + f[i] + gx, py = y + f[i + 1] + gy;
+        if (px >= 0 && py >= 0 && px < W && py < H) occ[py * W + px] = 1;
+      }
+  }
+}
+
 // ---------- PLACING TEXT ----------
 function addEntry(str) {
   if (!ready) return;
   str = str.trim();
   if (!str) return;
-  const words = str.split(/\s+/);
-  let i = 0;
-  while (i < words.length) {
-    const n = floor(random(1, 4));              // chunks of 1-3 words
-    items.push(place(words.slice(i, i + n).join(" ")));
-    i += n;
-  }
+  items.push(place(str));   // the whole sentence is placed as ONE unit
 }
 
-// bounding box of an item, depending on its rotation
-function boxOf(it, x, y) {
-  const h = it.h;
-  if (it.rot === 0)  return { x0: x,       x1: x + it.w, y0: y - h/2, y1: y + h/2 };
-  if (it.rot === -1) return { x0: x - h/2, x1: x + h/2,  y0: y - it.w, y1: y };
-  return                    { x0: x - h/2, x1: x + h/2,  y0: y,        y1: y + it.w };
-}
-
-function boxFree(b, checkOcc) {
-  const x0 = floor(b.x0), x1 = ceil(b.x1), y0 = floor(b.y0), y1 = ceil(b.y1);
-  if (x0 < 0 || y0 < 0 || x1 >= W || y1 >= H) return false;
-  const step = 3;
-  for (let y = y0; y <= y1; y += step)
-    for (let x = x0; x <= x1; x += step) {
-      const i = y * W + x;
-      if (!mask[i]) return false;
-      if (checkOcc && occ[i]) return false;
-    }
-  // make sure the far corners are tested too
-  const corners = [[x0,y0],[x1,y0],[x0,y1],[x1,y1]];
-  for (const [cx, cy] of corners) {
-    const i = cy * W + cx;
-    if (!mask[i]) return false;
-    if (checkOcc && occ[i]) return false;
-  }
-  return true;
-}
-
-function markBox(b) {
-  const x0 = max(0, floor(b.x0) - GAP), x1 = min(W - 1, ceil(b.x1) + GAP);
-  const y0 = max(0, floor(b.y0) - GAP), y1 = min(H - 1, ceil(b.y1) + GAP);
-  for (let y = y0; y <= y1; y++)
-    for (let x = x0; x <= x1; x++) occ[y * W + x] = 1;
-}
+const DIRS = [[1,0],[-1,0],[0,1],[0,-1],[1,1],[-1,-1],[1,-1],[-1,1]];
 
 function place(str) {
   const rot = random() < SIDEWAYS ? (random() < 0.5 ? -1 : 1) : 0;
-  const angle = rot === 0 ? 0 : rot * HALF_PI;
 
-  // start big, shrink until it fits in a free gap
+  // start big, shrink until the whole sentence fits in a free gap
   for (let size = random(MAX_SIZE * 0.6, MAX_SIZE); size >= MIN_SIZE; size *= 0.93) {
-    textSize(size);
-    const w = textWidth(str), h = size * 0.85;
-    const tries = size > 14 ? 60 : 160;
-    for (let t = 0; t < tries; t++) {
-      const p = random(insideList);
-      const x = p % W, y = (p / W) | 0;
-      const it = { str, size, w, h, x, y, rot, angle, shown: 0 };
-      const b = boxOf(it, x, y);
-      if (boxFree(b, true)) { markBox(b); return it; }
+    for (let shape = 0; shape < 3; shape++) {      // a few different wraps/distortions per size
+      const maxW = random(size * 4, size * 16);
+      const it = makeBlock(str, size, rot, maxW);
+      const bm = bitmapOf(it);
+      if (!bm || !bm.test.length) continue;
+      const tries = size > 14 ? 50 : 120;
+      for (let t = 0; t < tries; t++) {
+        const p = random(insideList);
+        let x = p % W, y = (p / W) | 0;
+        if (fitsAt(bm, x, y, true)) {
+          // slide toward a neighbor until it touches, for a pushed-together look
+          const [dx, dy] = random(DIRS);
+          for (let m = 0; m < 30 && fitsAt(bm, x + dx, y + dy, true); m++) { x += dx; y += dy; }
+          markAt(bm, x, y);
+          it.x = x; it.y = y;
+          return it;
+        }
+      }
     }
   }
 
   // body is full: squeeze in at the smallest size, overlap allowed
-  textSize(MIN_SIZE);
-  const w = textWidth(str), h = MIN_SIZE * 0.85;
-  for (let t = 0; t < 3000; t++) {
-    const p = random(insideList);
-    const x = p % W, y = (p / W) | 0;
-    const it = { str, size: MIN_SIZE, w, h, x, y, rot, angle, shown: 0 };
-    if (boxFree(boxOf(it, x, y), false)) return it;
+  for (let shape = 0; shape < 8; shape++) {
+    const it = makeBlock(str, MIN_SIZE, rot, random(MIN_SIZE * 8, MIN_SIZE * 30));
+    const bm = bitmapOf(it);
+    if (!bm || !bm.test.length) continue;
+    for (let t = 0; t < 500; t++) {
+      const p = random(insideList);
+      const x = p % W, y = (p / W) | 0;
+      if (fitsAt(bm, x, y, false)) { it.x = x; it.y = y; return it; }
+    }
   }
   const p = random(insideList);
-  return { str, size: MIN_SIZE, w, h, x: p % W, y: (p / W) | 0, rot: 0, angle: 0, shown: 0 };
+  const it = makeBlock(str, MIN_SIZE, 0, MIN_SIZE * 20);
+  it.x = p % W; it.y = (p / W) | 0;
+  return it;
 }
 
 // ---------- DRAW ----------
@@ -208,23 +316,16 @@ function draw() {
 
   if (SHOW_SHAPE) image(shapeImg, 0, 0);
 
-  // typewriter on the current chunk
+  // typewriter on the current sentence
   if (typeIndex < items.length) {
     const cur = items[typeIndex];
     cur.shown += TYPE_SPEED;
-    if (cur.shown >= cur.str.length) { cur.shown = cur.str.length; typeIndex++; }
+    if (cur.shown >= cur.letters.length) { cur.shown = cur.letters.length; typeIndex++; }
   }
 
-  fill(PROJECT_MODE ? 255 : 0);
-  noStroke();
+  drawingContext.fillStyle = PROJECT_MODE ? "#fff" : "#000";
   for (let i = 0; i <= min(typeIndex, items.length - 1); i++) {
-    const it = items[i];
-    push();
-    translate(it.x, it.y);
-    rotate(it.angle);
-    textSize(it.size);
-    text(it.str.substring(0, floor(it.shown)), 0, 0);
-    pop();
+    drawWord(drawingContext, items[i], floor(items[i].shown));
   }
 }
 </script>
