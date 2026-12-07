@@ -1,0 +1,187 @@
+// ---------- SETTINGS ----------
+const IMG_W = 455, IMG_H = 700;   // size the body is drawn at
+const MIN_SIZE = 9;               // smallest text size (the "cramped" limit)
+const START_MIN = 24, START_MAX = 38;
+const TYPE_SPEED = 0.6;           // characters per frame
+const INVERT = false;             // true = white text on black (for projecting)
+
+let silhouette, outline, mask, bounds;
+let loaded = 0, ready = false;
+let items = [];                   // every placed chunk of text
+let typeIndex = 0;                // which item is currently typing
+let inputEl;
+
+function setup() {
+  createCanvas(650, 950);
+  pixelDensity(1);
+  textAlign(LEFT, CENTER);
+  textFont("Georgia");
+
+  silhouette = loadImage("media/silhouette_protoman.png", onLoad, onFail);
+  outline    = loadImage("media/proto_man_path.png", onLoad, onFail);
+
+  // prompt + input box (appear below the canvas)
+  createP("what is it like for you?").style("font-size", "18px");
+  inputEl = createInput("");
+  inputEl.size(400);
+  inputEl.attribute("placeholder", "type here, press Enter");
+  inputEl.elt.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") {
+      addEntry(inputEl.value());
+      inputEl.value("");
+    }
+  });
+}
+
+function onLoad() {
+  loaded++;
+  if (loaded === 2) { buildMask(); ready = true; }
+}
+function onFail() {
+  console.error("Image failed to load. Check the file paths and use a local server.");
+}
+
+// Turn the silhouette into a lookup table: 1 = inside body, 0 = outside
+function buildMask() {
+  const pg = createGraphics(width, height);
+  pg.pixelDensity(1);
+  pg.background(255);
+  pg.imageMode(CENTER);
+  pg.image(silhouette, width / 2, height / 2, IMG_W, IMG_H);
+  pg.loadPixels();
+
+  mask = new Uint8Array(width * height);
+  bounds = { x0: width, x1: 0, y0: height, y1: 0 };
+
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = 4 * (y * width + x);
+      const brightness = (pg.pixels[i] + pg.pixels[i + 1] + pg.pixels[i + 2]) / 3;
+      const alpha = pg.pixels[i + 3];
+      // dark pixel = inside the body. If your silhouette is WHITE on a
+      // transparent background, change this to: alpha > 128
+      if (brightness < 128 && alpha > 128) {
+        mask[y * width + x] = 1;
+        bounds.x0 = min(bounds.x0, x); bounds.x1 = max(bounds.x1, x);
+        bounds.y0 = min(bounds.y0, y); bounds.y1 = max(bounds.y1, y);
+      }
+    }
+  }
+  pg.remove();
+}
+
+function inside(x, y) {
+  x = floor(x); y = floor(y);
+  if (x < 0 || y < 0 || x >= width || y >= height) return false;
+  return mask[y * width + x] === 1;
+}
+
+// ---------- ADDING TEXT ----------
+function addEntry(str) {
+  if (!ready) return;
+  str = str.trim();
+  if (!str) return;
+
+  // break the entry into chunks of 1-4 words so it scatters organically
+  const words = str.split(/\s+/);
+  let i = 0;
+  while (i < words.length) {
+    const n = floor(random(1, 5));
+    const chunk = words.slice(i, i + n).join(" ");
+    i += n;
+    items.push(placeText(chunk));
+  }
+}
+
+function placeText(str) {
+  let size = random(START_MIN, START_MAX);
+
+  // try to fit with no overlap, shrinking the text as we fail
+  for (let attempt = 0; attempt < 800; attempt++) {
+    if (attempt % 40 === 39) size = max(MIN_SIZE, size * 0.92);
+    const it = makeItem(str, size);
+    if (fits(it, true)) return it;
+  }
+  // body is full: squeeze it in anywhere inside, overlapping allowed
+  for (let attempt = 0; attempt < 3000; attempt++) {
+    const it = makeItem(str, MIN_SIZE);
+    if (fits(it, false)) return it;
+  }
+  return makeItem(str, MIN_SIZE);
+}
+
+function makeItem(str, size) {
+  textSize(size);
+  return {
+    str, size,
+    w: textWidth(str),
+    h: size,
+    x: random(bounds.x0, bounds.x1),
+    y: random(bounds.y0, bounds.y1),
+    angle: random(-0.15, 0.15),
+    shown: 0
+  };
+}
+
+function fits(it, avoidOverlap) {
+  // check points along the text box are inside the body
+  const pad = 2;
+  const xs = [0, it.w / 2, it.w];
+  const ys = [-it.h / 2 - pad, it.h / 2 + pad];
+  for (const dx of xs) for (const dy of ys) {
+    if (!inside(it.x + dx, it.y + dy)) return false;
+  }
+  if (avoidOverlap) {
+    for (const o of items) {
+      const overlap =
+        it.x < o.x + o.w + 3 && it.x + it.w + 3 > o.x &&
+        it.y - it.h / 2 < o.y + o.h / 2 + 1 && it.y + it.h / 2 + 1 > o.y - o.h / 2;
+      if (overlap) return false;
+    }
+  }
+  return true;
+}
+
+// ---------- DRAW ----------
+function draw() {
+  background(255);
+
+  if (!ready) {
+    fill(0); textAlign(CENTER, CENTER); textSize(16);
+    text("loading...", width / 2, height / 2);
+    textAlign(LEFT, CENTER);
+    return;
+  }
+
+  // advance the typewriter on the current item
+  if (typeIndex < items.length) {
+    const cur = items[typeIndex];
+    cur.shown += TYPE_SPEED;
+    if (cur.shown >= cur.str.length) { cur.shown = cur.str.length; typeIndex++; }
+  }
+
+  // draw all text
+  fill(0);
+  noStroke();
+  for (let i = 0; i <= min(typeIndex, items.length - 1); i++) {
+    const it = items[i];
+    push();
+    translate(it.x, it.y);
+    rotate(it.angle);
+    textSize(it.size);
+    text(it.str.substring(0, floor(it.shown)), 0, 0);
+    pop();
+  }
+
+  // outline on top of the text
+  push();
+  imageMode(CENTER);
+  blendMode(MULTIPLY);
+  image(outline, width / 2, height / 2, IMG_W, IMG_H);
+  pop();
+
+  if (INVERT) filter(INVERT_FILTER());
+}
+
+function INVERT_FILTER() { return INVERT_CONST; }
+const INVERT_CONST = "invert";
