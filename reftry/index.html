@@ -1,79 +1,121 @@
-// ---------- SETTINGS ----------
-const IMG_W = 455, IMG_H = 700;   // size the body is drawn at
-const MIN_SIZE = 9;               // smallest text size (the "cramped" limit)
-const START_MIN = 24, START_MAX = 38;
-const TYPE_SPEED = 0.6;           // characters per frame
-const INVERT = false;             // true = white text on black (for projecting)
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>trapped</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.9.4/p5.min.js"></script>
+  <style>
+    body { margin: 0; background: #fff; font-family: Georgia, serif; text-align: center; }
+    body.project { background: #000; color: #fff; }
+    #ui { padding: 12px; }
+    input { width: 420px; font-size: 18px; padding: 6px; }
+    canvas { display: block; margin: 0 auto; }
+  </style>
+</head>
+<body>
+<div id="ui">
+  <div id="prompt" style="font-size:20px; margin-bottom:8px;">what is it like for you?</div>
+  <input id="entry" type="text" placeholder="type here, press Enter" autofocus>
+</div>
 
-let silhouette, outline, mask, bounds;
-let loaded = 0, ready = false;
-let items = [];                   // every placed chunk of text
-let typeIndex = 0;                // which item is currently typing
-let inputEl;
+<script>
+// ---------- SETTINGS ----------
+const IMG_PATH = "media/proto_man_path.png"; // <-- change to your file name
+const CANVAS_H = 900;      // canvas height in px (width follows the image)
+const MIN_SIZE = 7;        // smallest text size = how cramped it can get
+const START_MIN = 14, START_MAX = 28;
+const TYPE_SPEED = 0.8;    // characters per frame
+const EDGE_MARGIN = 4;     // keeps words this far from the outline
+const PROJECT_MODE = false; // true = white text on black, no outline (for the projector)
+const SHOW_OUTLINE = true;
+
+let img, mask, insideList = [];
+let items = [], typeIndex = 0, ready = false;
+let W, H;
 
 function setup() {
-  createCanvas(650, 950);
   pixelDensity(1);
-  textAlign(LEFT, CENTER);
+  img = loadImage(IMG_PATH, onLoad, onFail);
+  createCanvas(10, 10);   // resized once the image loads
   textFont("Georgia");
+  textAlign(LEFT, CENTER);
 
-  silhouette = loadImage("media/silhouette_protoman.png", onLoad, onFail);
-  outline    = loadImage("media/proto_man_path.png", onLoad, onFail);
-
-  // prompt + input box (appear below the canvas)
-  createP("what is it like for you?").style("font-size", "18px");
-  inputEl = createInput("");
-  inputEl.size(400);
-  inputEl.attribute("placeholder", "type here, press Enter");
-  inputEl.elt.addEventListener("keydown", (e) => {
-    if (e.key === "Enter") {
-      addEntry(inputEl.value());
-      inputEl.value("");
-    }
+  const box = document.getElementById("entry");
+  box.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { addEntry(box.value); box.value = ""; }
   });
+  if (PROJECT_MODE) document.body.classList.add("project");
+}
+
+function onFail() {
+  console.error("Could not load " + IMG_PATH + ". Check the name/folder, and run from a local server (VS Code Live Server or the p5 web editor).");
 }
 
 function onLoad() {
-  loaded++;
-  if (loaded === 2) { buildMask(); ready = true; }
-}
-function onFail() {
-  console.error("Image failed to load. Check the file paths and use a local server.");
+  const s = CANVAS_H / img.height;
+  W = round(img.width * s);
+  H = CANVAS_H;
+  resizeCanvas(W, H);
+  buildMask();
+  ready = true;
 }
 
-// Turn the silhouette into a lookup table: 1 = inside body, 0 = outside
+// Fill the outline: anything the outside can't reach is "inside the body"
 function buildMask() {
-  const pg = createGraphics(width, height);
+  const pg = createGraphics(W, H);
   pg.pixelDensity(1);
   pg.background(255);
-  pg.imageMode(CENTER);
-  pg.image(silhouette, width / 2, height / 2, IMG_W, IMG_H);
+  pg.image(img, 0, 0, W, H);
   pg.loadPixels();
 
-  mask = new Uint8Array(width * height);
-  bounds = { x0: width, x1: 0, y0: height, y1: 0 };
+  // 1 = line pixel (anything clearly not white)
+  const line = new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++) {
+    const r = pg.pixels[4 * i], g = pg.pixels[4 * i + 1], b = pg.pixels[4 * i + 2];
+    if (min(r, g, b) < 200) line[i] = 1;
+  }
+  pg.remove();
 
-  for (let y = 0; y < height; y++) {
-    for (let x = 0; x < width; x++) {
-      const i = 4 * (y * width + x);
-      const brightness = (pg.pixels[i] + pg.pixels[i + 1] + pg.pixels[i + 2]) / 3;
-      const alpha = pg.pixels[i + 3];
-      // dark pixel = inside the body. If your silhouette is WHITE on a
-      // transparent background, change this to: alpha > 128
-      if (brightness < 128 && alpha > 128) {
-        mask[y * width + x] = 1;
-        bounds.x0 = min(bounds.x0, x); bounds.x1 = max(bounds.x1, x);
-        bounds.y0 = min(bounds.y0, y); bounds.y1 = max(bounds.y1, y);
+  // flood fill from every border pixel to mark the outside
+  const outside = new Uint8Array(W * H);
+  const stack = [];
+  const push = (x, y) => {
+    const i = y * W + x;
+    if (!line[i] && !outside[i]) { outside[i] = 1; stack.push(i); }
+  };
+  for (let x = 0; x < W; x++) { push(x, 0); push(x, H - 1); }
+  for (let y = 0; y < H; y++) { push(0, y); push(W - 1, y); }
+  while (stack.length) {
+    const i = stack.pop();
+    const x = i % W, y = (i / W) | 0;
+    if (x > 0) push(x - 1, y);
+    if (x < W - 1) push(x + 1, y);
+    if (y > 0) push(x, y - 1);
+    if (y < H - 1) push(x, y + 1);
+  }
+
+  // inside = not outside and not line
+  const raw = new Uint8Array(W * H);
+  for (let i = 0; i < W * H; i++) raw[i] = (!outside[i] && !line[i]) ? 1 : 0;
+
+  // shrink the mask a little so words don't touch the outline
+  mask = new Uint8Array(W * H);
+  const m = EDGE_MARGIN;
+  for (let y = m; y < H - m; y++) {
+    for (let x = m; x < W - m; x++) {
+      const i = y * W + x;
+      if (raw[i] && raw[i - m] && raw[i + m] && raw[i - m * W] && raw[i + m * W]) {
+        mask[i] = 1;
+        if (x % 2 === 0 && y % 2 === 0) insideList.push(i);
       }
     }
   }
-  pg.remove();
 }
 
 function inside(x, y) {
   x = floor(x); y = floor(y);
-  if (x < 0 || y < 0 || x >= width || y >= height) return false;
-  return mask[y * width + x] === 1;
+  if (x < 0 || y < 0 || x >= W || y >= H) return false;
+  return mask[y * W + x] === 1;
 }
 
 // ---------- ADDING TEXT ----------
@@ -81,29 +123,24 @@ function addEntry(str) {
   if (!ready) return;
   str = str.trim();
   if (!str) return;
-
-  // break the entry into chunks of 1-4 words so it scatters organically
   const words = str.split(/\s+/);
   let i = 0;
   while (i < words.length) {
-    const n = floor(random(1, 5));
-    const chunk = words.slice(i, i + n).join(" ");
+    const n = floor(random(1, 4));        // chunks of 1-3 words
+    items.push(placeText(words.slice(i, i + n).join(" ")));
     i += n;
-    items.push(placeText(chunk));
   }
 }
 
 function placeText(str) {
   let size = random(START_MIN, START_MAX);
-
-  // try to fit with no overlap, shrinking the text as we fail
-  for (let attempt = 0; attempt < 800; attempt++) {
-    if (attempt % 40 === 39) size = max(MIN_SIZE, size * 0.92);
+  for (let attempt = 0; attempt < 600; attempt++) {
+    if (attempt % 30 === 29) size = max(MIN_SIZE, size * 0.92);
     const it = makeItem(str, size);
     if (fits(it, true)) return it;
   }
-  // body is full: squeeze it in anywhere inside, overlapping allowed
-  for (let attempt = 0; attempt < 3000; attempt++) {
+  // body is full: allow overlap so it feels crammed
+  for (let attempt = 0; attempt < 2000; attempt++) {
     const it = makeItem(str, MIN_SIZE);
     if (fits(it, false)) return it;
   }
@@ -112,31 +149,27 @@ function placeText(str) {
 
 function makeItem(str, size) {
   textSize(size);
+  const p = random(insideList);
   return {
     str, size,
     w: textWidth(str),
     h: size,
-    x: random(bounds.x0, bounds.x1),
-    y: random(bounds.y0, bounds.y1),
-    angle: random(-0.15, 0.15),
+    x: p % W,
+    y: (p / W) | 0,
+    angle: random(-0.12, 0.12),
     shown: 0
   };
 }
 
 function fits(it, avoidOverlap) {
-  // check points along the text box are inside the body
-  const pad = 2;
-  const xs = [0, it.w / 2, it.w];
-  const ys = [-it.h / 2 - pad, it.h / 2 + pad];
-  for (const dx of xs) for (const dy of ys) {
-    if (!inside(it.x + dx, it.y + dy)) return false;
-  }
+  for (let fx = 0; fx <= 1; fx += 0.25)
+    for (let fy = -1; fy <= 1; fy += 1)
+      if (!inside(it.x + fx * it.w, it.y + fy * it.h * 0.5)) return false;
+
   if (avoidOverlap) {
     for (const o of items) {
-      const overlap =
-        it.x < o.x + o.w + 3 && it.x + it.w + 3 > o.x &&
-        it.y - it.h / 2 < o.y + o.h / 2 + 1 && it.y + it.h / 2 + 1 > o.y - o.h / 2;
-      if (overlap) return false;
+      if (it.x < o.x + o.w + 2 && it.x + it.w + 2 > o.x &&
+          it.y - it.h / 2 < o.y + o.h / 2 + 1 && it.y + it.h / 2 + 1 > o.y - o.h / 2) return false;
     }
   }
   return true;
@@ -144,24 +177,24 @@ function fits(it, avoidOverlap) {
 
 // ---------- DRAW ----------
 function draw() {
-  background(255);
+  background(PROJECT_MODE ? 0 : 255);
 
   if (!ready) {
-    fill(0); textAlign(CENTER, CENTER); textSize(16);
+    fill(PROJECT_MODE ? 255 : 0);
+    textAlign(CENTER, CENTER); textSize(16);
     text("loading...", width / 2, height / 2);
     textAlign(LEFT, CENTER);
     return;
   }
 
-  // advance the typewriter on the current item
+  // typewriter on the current chunk
   if (typeIndex < items.length) {
     const cur = items[typeIndex];
     cur.shown += TYPE_SPEED;
     if (cur.shown >= cur.str.length) { cur.shown = cur.str.length; typeIndex++; }
   }
 
-  // draw all text
-  fill(0);
+  fill(PROJECT_MODE ? 255 : 0);
   noStroke();
   for (let i = 0; i <= min(typeIndex, items.length - 1); i++) {
     const it = items[i];
@@ -173,15 +206,8 @@ function draw() {
     pop();
   }
 
-  // outline on top of the text
-  push();
-  imageMode(CENTER);
-  blendMode(MULTIPLY);
-  image(outline, width / 2, height / 2, IMG_W, IMG_H);
-  pop();
-
-  if (INVERT) filter(INVERT_FILTER());
+  if (SHOW_OUTLINE && !PROJECT_MODE) image(img, 0, 0, W, H);
 }
-
-function INVERT_FILTER() { return INVERT_CONST; }
-const INVERT_CONST = "invert";
+</script>
+</body>
+</html>
