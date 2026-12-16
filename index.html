@@ -2130,7 +2130,7 @@ Most importantly, the process clarified what I valued in the original photograph
       </div>
 
       <!-- 2nd slideshow -->
-      <h3 class="subsection-title">Research & Experiments</h3>
+      <h3 class="subsection-title">Research</h3>
       <p class="section-description">Description here.</p>
       <div class="slideshow-wrapper" id="slideshow-second">
         <div class="slideshow-slides">
@@ -2514,6 +2514,47 @@ Most importantly, the process clarified what I valued in the original photograph
 
 
 </script>
+
+
+  <script>
+  document.addEventListener('click', function (e) {
+    var wrap = e.target.closest('.slideshow-wrapper');
+    if (!wrap || e.target.closest('.slideshow-controls')) return;
+
+    var box = wrap.querySelector('.slideshow-slides').getBoundingClientRect();
+    var best = null, bestArea = 0;
+
+    wrap.querySelectorAll('.slideshow-slides img').forEach(function (im) {
+      var cs = getComputedStyle(im);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) < 0.5) return;
+      var r = im.getBoundingClientRect();
+      var w = Math.min(r.right, box.right) - Math.max(r.left, box.left);
+      var h = Math.min(r.bottom, box.bottom) - Math.max(r.top, box.top);
+      if (w > 0 && h > 0 && w * h > bestArea) { bestArea = w * h; best = im; }
+    });
+
+    if (best) {
+      document.getElementById('lightbox-img').src = best.src;
+      document.getElementById('lightbox').style.display = 'flex';
+    }
+  });
+
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') document.getElementById('lightbox').style.display = 'none';
+  });
+  </script>
+
+  <script>
+  document.addEventListener('click', function (e) {
+    if (e.target.matches('.slideshow-slides img')) {
+      document.getElementById('lightbox-img').src = e.target.src;
+      document.getElementById('lightbox').style.display = 'flex';
+    }
+  });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') document.getElementById('lightbox').style.display = 'none';
+  });
+  </script>
 
 </body>
 </html>
