@@ -2112,7 +2112,7 @@ Most importantly, the process clarified what I valued in the original photograph
       <br><br>
       <h3 class="subsection-title">Artifacts from Fieldwork</h3>
       <p class="section-description">Including visuals of Masstransiscope!</p>
-      <div class="slideshow-wrapper">
+      <div class="slideshow-wrapper" id="slideshow-fieldwork">
         <div class="slideshow-slides">
           <!-- Add your images here -->
           <!-- <img src="images/50waysofseeing/face1.png" alt=""> -->
@@ -2130,9 +2130,13 @@ Most importantly, the process clarified what I valued in the original photograph
 
         </div>
         <div class="slideshow-controls">
-          <button onclick="prevSlide('slideshow-creative')" class="slide-btn">❮</button>
+          <button onclick="prevSlide('slideshow-fieldwork')" class="slide-btn">❮</button>
           <span class="slide-counter"><span class="current-slide">0</span> / <span class="total-slides">0</span></span>
-          <button onclick="nextSlide('slideshow-creative')" class="slide-btn">❯</button>
+          <button onclick="nextSlide('slideshow-fieldwork')" class="slide-btn">❯</button>
+
+          <!-- <button onclick="prevSlide('slideshow-creative')" class="slide-btn">❮</button>
+          <span class="slide-counter"><span class="current-slide">0</span> / <span class="total-slides">0</span></span>
+          <button onclick="nextSlide('slideshow-creative')" class="slide-btn">❯</button> -->
         </div>
       </div>
 
@@ -2263,6 +2267,8 @@ Most importantly, the process clarified what I valued in the original photograph
     initSlideshow('slideshow-genai');
     initSlideshow('slideshow-time');
     initSlideshow('slideshow-creative');
+    initSlideshow('slideshow-fieldwork');
+    initSlideshow('slideshow-second');
     initSlideshow('slideshow-top');
     // slideshow-seff
     // slideshow-luma
